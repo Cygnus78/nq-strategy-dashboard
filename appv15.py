@@ -1880,10 +1880,8 @@ c3.metric(
 
 st.divider()
 
-trade_ready = (
-    grade == "A"
-    and long_signal
-)
+trade_ready = True
+
 
 signal_id = (
     f"{symbol}_"
