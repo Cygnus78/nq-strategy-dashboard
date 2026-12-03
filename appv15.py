@@ -1,0 +1,2541 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import yfinance as yf
+import plotly.graph_objects as go
+import time
+from datetime import datetime
+from streamlit_autorefresh import st_autorefresh
+
+st.set_page_config(
+    page_title="CFD Strategy Dashboard V15",
+    layout="wide"
+)
+
+st.title("CFD Strategy Dashboard V15")
+
+# =====================================================
+# SIDEBAR
+# =====================================================
+
+st.sidebar.header("Strategy Settings")
+
+# =====================================================
+# MARKET
+# =====================================================
+
+st.sidebar.subheader("Market")
+
+symbol = st.sidebar.text_input(
+    "Ticker",
+    "NQ=F"
+)
+
+period = st.sidebar.selectbox(
+    "History",
+    ["60d", "180d", "365d", "730d"],
+    index=1
+)
+
+# =====================================================
+# ENTRY FILTERS
+# =====================================================
+
+st.sidebar.divider()
+st.sidebar.subheader("Entry Filters")
+
+enable_short = st.sidebar.checkbox(
+    "Enable Short Trades",
+    value=False
+)
+
+adx_threshold = st.sidebar.slider(
+    "ADX Threshold",
+    20,
+    40,
+    25
+)
+
+signal_threshold = st.sidebar.slider(
+    "Signal Score Threshold",
+    1,
+    5,
+    5
+)
+
+long_rsi_min = st.sidebar.slider(
+    "Long RSI Min",
+    20,
+    60,
+    40
+)
+
+long_rsi_max = st.sidebar.slider(
+    "Long RSI Max",
+    50,
+    90,
+    70
+)
+
+short_rsi_max = st.sidebar.slider(
+    "Short RSI Max",
+    20,
+    80,
+    60
+)
+
+atr_factor = st.sidebar.slider(
+    "ATR Strength",
+    0.7,
+    1.5,
+    0.9,
+    0.05
+)
+pullback_threshold = st.sidebar.slider(
+    "Pullback Threshold",
+    2,
+    4,
+    3
+)
+# =====================================================
+# TRADE MANAGEMENT
+# =====================================================
+
+st.sidebar.divider()
+st.sidebar.subheader("Trade Management")
+
+tp_atr_mult = st.sidebar.number_input(
+    "TP ATR Mult",
+    value=5.0,
+    step=0.5
+)
+
+trail_atr_mult = st.sidebar.number_input(
+    "Trail ATR Mult",
+    value=2.5,
+    step=0.5
+)
+
+# =====================================================
+# RISK MANAGEMENT
+# =====================================================
+
+st.sidebar.divider()
+st.sidebar.subheader("Risk Management")
+
+start_equity = st.sidebar.number_input(
+    "Starting Equity",
+    value=10000.0,
+    step=1000.0
+)
+
+risk_percent = st.sidebar.slider(
+    "Risk %",
+    0.5,
+    5.0,
+    1.0,
+    0.5
+)
+
+equity_stop = st.sidebar.slider(
+    "Equity Stop %",
+    5,
+    50,
+    20
+)
+# =====================================================
+# ADVANCED SETTINGS
+# =====================================================
+
+st.sidebar.divider()
+
+with st.sidebar.expander(
+    "⚙ Advanced Settings",
+    expanded=False
+):
+
+    spread = st.number_input(
+        "Spread",
+        value=1.0,
+        step=0.5
+    )
+
+    session_start = st.slider(
+        "Session Start",
+        0,
+        23,
+        15
+    )
+
+    session_end = st.slider(
+        "Session End",
+        0,
+        23,
+        22
+    )
+
+    walk_forward = st.checkbox(
+        "Enable Walk Forward",
+        value=False
+    )
+
+st.sidebar.divider()
+auto_refresh = st.sidebar.checkbox(
+    "Auto Refresh",
+    value=False
+)
+
+refresh_interval = st.sidebar.selectbox(
+    "Refresh Interval",
+    [30, 60, 300],
+    index=1
+)
+
+if auto_refresh:
+
+    st_autorefresh(
+        interval=refresh_interval * 1000,
+        key="refresh_timer"
+    )
+if st.sidebar.button("🔄 Refresh Now"):
+    st.cache_data.clear()
+    st.rerun()
+    
+# =====================================================
+# DATA DOWNLOAD
+# =====================================================
+
+@st.cache_data
+def load_data(symbol, period):
+
+    df = yf.download(
+        symbol,
+        period=period,
+        interval="1h",
+        auto_adjust=True,
+        progress=False
+    )
+
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+    st.write("Before dropna:", len(df))
+    st.write(df.isna().sum())
+    return df.dropna()
+
+
+# =====================================================
+# ATR
+# =====================================================
+
+def calculate_atr(df, period=14):
+
+    tr = pd.concat(
+        [
+            df["High"] - df["Low"],
+            (df["High"] - df["Close"].shift()).abs(),
+            (df["Low"] - df["Close"].shift()).abs()
+        ],
+        axis=1
+    ).max(axis=1)
+
+    return tr.rolling(period).mean()
+
+
+# =====================================================
+# ADX
+# =====================================================
+
+def calculate_adx(df, period=14):
+
+    up = df["High"].diff()
+
+    down = -df["Low"].diff()
+
+    plus_dm = np.where(
+        (up > down) & (up > 0),
+        up,
+        0
+    )
+
+    minus_dm = np.where(
+        (down > up) & (down > 0),
+        down,
+        0
+    )
+
+    tr = pd.concat(
+        [
+            df["High"] - df["Low"],
+            (df["High"] - df["Close"].shift()).abs(),
+            (df["Low"] - df["Close"].shift()).abs()
+        ],
+        axis=1
+    ).max(axis=1)
+
+    atr = tr.rolling(period).mean()
+
+    plus_di = (
+        100
+        * pd.Series(
+            plus_dm,
+            index=df.index
+        ).rolling(period).mean()
+        / atr
+    )
+
+    minus_di = (
+        100
+        * pd.Series(
+            minus_dm,
+            index=df.index
+        ).rolling(period).mean()
+        / atr
+    )
+
+    dx = (
+        (plus_di - minus_di).abs()
+        / (plus_di + minus_di)
+    ) * 100
+
+    adx = dx.rolling(period).mean()
+
+    return adx
+
+
+# =====================================================
+# INDICATORS
+# =====================================================
+
+def build_indicators(df):
+
+    df["EMA20"] = (
+        df["Close"]
+        .ewm(span=20)
+        .mean()
+    )
+
+    df["EMA50"] = (
+        df["Close"]
+        .ewm(span=50)
+        .mean()
+    )
+
+    df["EMA200"] = (
+        df["Close"]
+        .ewm(span=200)
+        .mean()
+    )
+
+    df["ATR14"] = calculate_atr(
+        df,
+        14
+    )
+
+    df["ATR50"] = (
+        df["ATR14"]
+        .rolling(50)
+        .mean()
+    )
+
+    df["ADX"] = calculate_adx(
+        df,
+        14
+    )
+
+    delta = df["Close"].diff()
+
+    gain = delta.where(delta > 0, 0)
+    loss = -delta.where(delta < 0, 0)
+
+    avg_gain = gain.rolling(14).mean()
+    avg_loss = loss.rolling(14).mean()
+
+    rs = avg_gain / avg_loss
+
+    df["RSI"] = 100 - (
+        100 / (1 + rs)
+    )
+    return df.dropna()
+
+
+# =====================================================
+# SIGNAL SCORE V7
+# =====================================================
+
+def signal_score(row, adx_limit, side="LONG"):
+
+    score = 0
+
+    if side == "LONG":
+
+        if row["Close"] > row["EMA20"]:
+            score += 1
+
+        if row["EMA20"] > row["EMA50"]:
+            score += 1
+
+        if row["EMA50"] > row["EMA200"]:
+            score += 1
+
+    else:
+
+        if row["Close"] < row["EMA20"]:
+            score += 1
+
+        if row["EMA20"] < row["EMA50"]:
+            score += 1
+
+        if row["EMA50"] < row["EMA200"]:
+                score += 1
+
+    if row["ADX"] > adx_limit:
+        score += 1
+
+    if row["ATR14"] > row["ATR50"]:
+        score += 1
+
+    return score
+
+# =====================================================
+# SESSION FILTER
+# =====================================================
+
+def session_filter(ts):
+
+    hour = ts.hour
+
+    if session_start <= session_end:
+        return (
+            session_start <= hour <= session_end
+        )
+
+    return (
+        hour >= session_start
+        or hour <= session_end
+    )
+
+# =====================================================
+# LOAD DATA
+# =====================================================
+
+df = load_data(
+    symbol,
+    period
+)
+
+df = build_indicators(df)
+st.write("Rows after indicators:", len(df))
+if walk_forward:
+
+    split = int(len(df) * 0.7)
+
+    train_df = df.iloc[:split]
+
+    test_df = df.iloc[split:]
+# =====================================================
+# BACKTEST ENGINE
+# =====================================================
+
+def run_backtest(df):
+
+    trades = []
+
+    equity = start_equity
+    peak_equity = equity
+
+    equity_curve = [equity]
+
+    score_hits = 0
+
+    i = 200
+
+    while i < len(df):
+
+        row = df.iloc[i]
+
+        current_time = df.index[i]
+
+
+        long_trend = (
+            row["Close"] > row["EMA20"]
+            and row["EMA20"] > row["EMA50"]
+            and row["EMA50"] > row["EMA200"]
+        )
+
+        short_trend = (
+            row["Close"] < row["EMA20"]
+            and row["EMA20"] < row["EMA50"]
+            and row["EMA50"] < row["EMA200"]
+        )
+        pullback_score = 0
+
+        if row["Low"] <= row["EMA20"]:
+            pullback_score += 1
+
+        if row["Close"] > row["Open"]:
+            pullback_score += 1
+
+        if row["RSI"] > 50:
+            pullback_score += 1
+
+        if row["ATR14"] > row["ATR50"]:
+            pullback_score += 1
+
+        long_pullback = (
+            pullback_score >= pullback_threshold
+        )
+
+        short_pullback_score = 0
+
+        if row["High"] >= row["EMA20"]:
+            short_pullback_score += 1
+
+        if row["Close"] < row["Open"]:
+            short_pullback_score += 1
+
+        if row["RSI"] < 50:
+            short_pullback_score += 1
+
+        if row["ATR14"] > row["ATR50"]:
+            short_pullback_score += 1
+
+        short_pullback = short_pullback_score >= 3
+
+        long_score = signal_score(
+            row,
+            adx_threshold,
+            "LONG"
+        )
+
+        short_score = signal_score(
+            row,
+            adx_threshold,
+            "SHORT"
+        )
+
+        volatility_ok = (
+            row["ATR14"]
+            >
+            row["ATR50"] * atr_factor
+        )
+
+        if i == 500:
+            st.write(
+                "ADX:",
+                row["ADX"],
+                "RSI:",
+                row["RSI"],
+                "Score:",
+                long_score,
+                "Trend:",
+                long_trend,
+                "Pullback:",
+                long_pullback,
+                "Volatility:",
+                volatility_ok
+            )
+
+        session_ok = session_filter(
+            current_time
+        )
+
+        rsi_ok = (
+            long_rsi_min <= row["RSI"] <= long_rsi_max
+        )
+
+        adx_bucket_ok = (
+            row["ADX"] >= 45
+        )
+        
+        short_rsi_ok = (
+            35 <= row["RSI"] <= short_rsi_max
+        )
+                
+        drawdown = (
+            (peak_equity - equity)
+            / peak_equity
+        ) * 100
+
+        if drawdown >= equity_stop:
+            break
+
+        if i + 1 >= len(df):
+            break
+        # LONG ENTRY
+        if long_score >= signal_threshold:
+            score_hits += 1
+        breakout_ok = (
+            row["Close"] > df.iloc[i-1]["High"]
+        )
+        if (
+            long_score >= signal_threshold
+            and long_trend
+            and long_pullback
+            and volatility_ok
+            and session_ok
+            and rsi_ok
+            and adx_bucket_ok
+            and breakout_ok
+        ):
+
+            side = "LONG"
+
+            entry_price = float(
+                df.iloc[i + 1]["Open"]
+            )
+
+            atr = float(row["ATR14"])
+
+            stop_loss = entry_price - atr * 2
+
+            take_profit = entry_price + atr * tp_atr_mult
+
+            trailing_stop = entry_price - atr * trail_atr_mult
+
+            risk_amount = (
+                equity * risk_percent / 100
+            )
+
+            risk_per_contract = abs(
+                entry_price - stop_loss
+            )
+
+            contracts = (
+                risk_amount / risk_per_contract
+                if risk_per_contract > 0
+                else 0
+            )
+
+            
+        # SHORT ENTRY
+    
+        elif (
+            enable_short
+            and short_score >= signal_threshold
+            and short_trend
+            and short_pullback
+            and volatility_ok
+            and session_ok
+            and short_rsi_ok
+        ):
+
+            side = "SHORT"
+
+            atr = float(row["ATR14"])
+
+            entry_price = float(
+                df.iloc[i + 1]["Open"]
+            )
+
+            stop_loss = entry_price + atr * 2
+
+            take_profit = (
+                entry_price
+                - atr * tp_atr_mult
+            )
+
+            trailing_stop = (
+                entry_price
+                + atr * trail_atr_mult
+            )
+            risk_amount = (
+                equity * risk_percent / 100
+            )
+
+            risk_per_contract = abs(
+                entry_price - stop_loss
+            )
+
+            contracts = (
+                risk_amount / risk_per_contract
+                if risk_per_contract > 0
+                else 0
+            )
+            
+        else:
+            i += 1
+            continue
+
+
+        entry_time = current_time
+        exit_price = None
+        exit_reason = None
+        exit_time = None
+
+        for j in range(i + 1, len(df)):
+
+            next_row = df.iloc[j]
+
+            atr2 = float(
+                next_row["ATR14"]
+            )
+
+            if side == "LONG":
+
+                trailing_stop = max(
+                trailing_stop,
+                float(next_row["Close"])
+                - atr2 * trail_atr_mult
+            )
+
+            else:
+
+                trailing_stop = min(
+                trailing_stop,
+                float(next_row["Close"])
+                + atr2 * trail_atr_mult
+            )
+
+            if side == "LONG":
+
+                if float(next_row["Low"]) <= stop_loss:
+                    exit_price = stop_loss
+                    exit_reason = "SL"
+                    exit_time = df.index[j]
+                    break
+                if float(next_row["Low"]) <= trailing_stop:
+                    exit_price = trailing_stop
+                    exit_reason = "TRAIL"
+                    exit_time = df.index[j]
+                    break
+
+                if float(next_row["High"]) >= take_profit:
+                    exit_price = take_profit
+                    exit_reason = "TP"
+                    exit_time = df.index[j]
+                    break
+
+            else:
+
+                if float(next_row["High"]) >= stop_loss:
+                    exit_price = stop_loss
+                    exit_reason = "SL"
+                    exit_time = df.index[j]
+                    break
+                if float(next_row["High"]) >= trailing_stop:
+                    exit_price = trailing_stop
+                    exit_reason = "TRAIL"
+                    exit_time = df.index[j]
+                    break
+
+                if float(next_row["Low"]) <= take_profit:
+                    exit_price = take_profit
+                    exit_reason = "TP"
+                    exit_time = df.index[j]
+                    break
+
+        if exit_price is not None:
+
+            if side == "LONG":
+                pnl = (
+                    (
+                        exit_price
+                        - entry_price
+                        - spread
+                    )
+                    * contracts
+                )
+            else:
+                pnl = (
+                    (
+                        entry_price
+                        - exit_price
+                        - spread
+                    )
+                    * contracts
+                )
+
+            equity += pnl
+
+            equity_curve.append(equity)
+
+            peak_equity = max(
+                peak_equity,
+                equity
+            )
+
+            duration = (
+                exit_time
+                - entry_time
+            ).total_seconds() / 3600
+
+            trades.append(
+                {
+                    "Side": side,
+                    "Contracts": round(contracts, 2),
+                    "Entry Time": entry_time,
+                    "Exit Time": exit_time,
+                    "Entry": round(entry_price, 2),
+                    "Exit": round(exit_price, 2),
+                    "PnL": round(pnl, 2),
+                    "Hours": round(duration, 1),
+                    "Score": (
+                        long_score
+                        if side == "LONG"
+                        else short_score
+                    ),
+                    "ADX": round(row["ADX"], 1),
+                    "RSI": round(row["RSI"], 1),
+                    "ATR_Ratio": round(
+                        row["ATR14"] / row["ATR50"],
+                        2
+                    ),
+                    "Reason": exit_reason,
+                }
+            )
+
+
+            i = j
+
+        i += 1
+    st.write("Score hits:", score_hits)
+    st.write("Trades created:", len(trades))
+    return (
+        pd.DataFrame(trades),
+        pd.Series(equity_curve)
+    )
+
+
+if walk_forward:
+
+    train_trades, train_equity = run_backtest(
+        train_df
+    )
+
+    test_trades, test_equity = run_backtest(
+        test_df
+    )
+
+    trades_df = test_trades
+    equity_curve = test_equity
+
+else:
+
+    trades_df, equity_curve = run_backtest(df)
+    
+running_max = equity_curve.cummax()
+
+drawdown_series = (
+    equity_curve - running_max
+)
+
+max_drawdown = abs(
+    drawdown_series.min()
+)
+
+if walk_forward:
+
+    st.divider()
+
+    st.subheader("Walk Forward Results")
+
+    col1, col2 = st.columns(2)
+
+# ==========================
+# TRAIN Block
+# ==========================
+
+    with col1:
+        st.markdown("### TRAIN")
+
+        st.metric(
+            "Trades",
+            len(train_trades)
+        )
+
+        train_net = (
+            train_trades["PnL"].sum()
+            if len(train_trades) > 0
+            else 0
+        )
+
+        st.metric(
+            "Net Profit",
+            round(train_net, 2)
+        )
+        train_wins = (
+            train_trades[train_trades["PnL"] > 0]
+            if len(train_trades) > 0
+            else pd.DataFrame()
+        )
+
+        train_losses = (
+            train_trades[train_trades["PnL"] <= 0]
+            if len(train_trades) > 0
+            else pd.DataFrame()
+        )
+
+        if (
+            len(train_losses) > 0
+            and "PnL" in train_losses.columns
+            and "PnL" in train_wins.columns
+            and abs(train_losses["PnL"].sum()) > 0
+        ):
+            train_pf = (
+                train_wins["PnL"].sum()
+                / abs(train_losses["PnL"].sum())
+            )
+        else:
+            train_pf = 0
+
+        train_wr = (
+            len(train_wins)
+            / len(train_trades)
+            * 100
+            if len(train_trades) > 0
+            else 0
+        )
+
+        st.metric(
+            "Win Rate %",
+            round(train_wr, 2)
+        )
+
+        st.metric(
+            "Profit Factor",
+            round(train_pf, 2)
+        )
+
+        if len(train_trades) > 0 and "PnL" in train_trades.columns:
+
+            train_returns = train_trades["PnL"]
+
+            if len(train_returns) > 1 and train_returns.std() > 0:
+                train_sharpe = (
+                    train_returns.mean()
+                    / train_returns.std()
+                ) * np.sqrt(len(train_returns))
+            else:
+                train_sharpe = 0
+
+        else:
+            train_sharpe = 0
+
+        st.metric(
+            "Sharpe",
+            round(train_sharpe, 2)
+        )
+        train_equity_series = pd.Series(train_equity)
+
+        train_running_max = train_equity_series.cummax()
+
+        train_dd = abs(
+            (train_equity_series - train_running_max).min()
+        )
+
+        train_recovery = (
+            train_net / train_dd
+            if train_dd > 0
+            else 0
+        )
+
+        st.metric(
+            "Recovery",
+            round(train_recovery, 2)
+        )
+# ==========================
+# TEST Block
+# ==========================
+
+    with col2:
+        st.markdown("### TEST")
+
+        st.metric(
+            "Trades",
+            len(test_trades)
+        )
+
+        test_net = (
+            test_trades["PnL"].sum()
+            if len(test_trades) > 0
+            else 0
+        )
+
+        st.metric(
+            "Net Profit",
+            round(test_net, 2)
+        )
+        test_wins = (
+        test_trades[test_trades["PnL"] > 0]
+        if len(test_trades) > 0
+        else pd.DataFrame()
+        )
+
+        test_losses = (
+            test_trades[test_trades["PnL"] <= 0]
+            if len(test_trades) > 0
+            else pd.DataFrame()
+        )
+
+        if (
+            len(test_losses) > 0
+            and "PnL" in test_losses.columns
+            and "PnL" in test_wins.columns
+            and abs(test_losses["PnL"].sum()) > 0
+        ):
+            test_pf = (
+                test_wins["PnL"].sum()
+                / abs(test_losses["PnL"].sum())
+            )
+        else:
+            test_pf = 0
+
+        test_wr = (
+            len(test_wins)
+            / len(test_trades)
+            * 100
+            if len(test_trades) > 0
+            else 0
+        )
+
+        st.metric(
+            "Win Rate %",
+            round(test_wr, 2)
+        )
+
+        st.metric(
+            "Profit Factor",
+            round(test_pf, 2)
+        )
+
+        if len(test_trades) > 0 and "PnL" in test_trades.columns:
+
+            test_returns = test_trades["PnL"]
+
+            if len(test_returns) > 1 and test_returns.std() > 0:
+                test_sharpe = (
+                    test_returns.mean()
+                    / test_returns.std()
+                ) * np.sqrt(len(test_returns))
+            else:
+                test_sharpe = 0
+
+        else:
+            test_sharpe = 0
+
+        st.metric(
+            "Sharpe",
+            round(test_sharpe, 2)
+        )
+        test_equity_series = pd.Series(test_equity)
+
+        test_running_max = test_equity_series.cummax()
+
+        test_dd = abs(
+            (test_equity_series - test_running_max).min()
+        )
+
+        test_recovery = (
+            test_net / test_dd
+            if test_dd > 0
+            else 0
+        )
+
+        st.metric(
+            "Recovery",
+            round(test_recovery, 2)
+        )
+        st.divider()
+
+        st.subheader("Walk Forward Equity Curve")
+
+        fig_wf = go.Figure()
+
+        fig_wf.add_trace(
+            go.Scatter(
+                x=list(range(len(train_equity))),
+                y=train_equity,
+                mode="lines",
+                name="TRAIN",
+                line=dict(
+                    color="dodgerblue",
+                    width=3
+                )
+            )
+        )
+
+        fig_wf.add_trace(
+            go.Scatter(
+                x=list(
+                    range(
+                        len(train_equity),
+                        len(train_equity) + len(test_equity)
+                    )
+                ),
+                y=test_equity,
+                mode="lines",
+                name="TEST",
+                line=dict(
+                    color="lime",
+                    width=3
+                )
+            )
+        )
+
+        fig_wf.update_layout(
+            height=500,
+            title="Walk Forward Equity Curve",
+            xaxis_title="Trade Number",
+            yaxis_title="Equity",
+            hovermode="x unified"
+        )
+
+        st.plotly_chart(
+            fig_wf,
+            use_container_width=True
+        )
+# ==========================
+# KPI CALCULATIONS
+# ==========================
+if len(trades_df) == 0:
+
+    st.warning("No trades generated.")
+
+    st.stop()
+wins = trades_df[trades_df["PnL"] > 0]
+losses = trades_df[trades_df["PnL"] <= 0]
+
+with st.expander("📈 Analytics", expanded=False):
+    st.subheader("Exit Reasons")
+
+    st.write(
+        trades_df["Reason"].value_counts()
+    )
+    st.metric(
+        "TP %",
+        round(
+            len(
+                trades_df[
+                    trades_df["Reason"]=="TP"
+                ]
+            )
+            /
+            len(trades_df)
+            * 100,
+            2
+        )
+    )
+    st.metric(
+        "SL %",
+        round(
+            len(
+                trades_df[
+                    trades_df["Reason"]=="SL"
+                ]
+            )
+            /
+            len(trades_df)
+            * 100,
+            2
+        )
+    )
+    st.metric(
+        "TRAIL %",
+        round(
+            len(
+                trades_df[
+                    trades_df["Reason"]=="TRAIL"
+                ]
+            )
+            /
+            len(trades_df)
+            * 100,
+            2
+        )
+    )
+    st.subheader("Score Analysis")
+
+    score_analysis = []
+
+    for score in sorted(trades_df["Score"].unique()):
+
+        score_df = trades_df[
+            trades_df["Score"] == score
+        ]
+
+        score_wins = score_df[
+            score_df["PnL"] > 0
+        ]
+
+        score_losses = score_df[
+            score_df["PnL"] <= 0
+        ]
+
+        win_rate = (
+            len(score_wins)
+            / len(score_df)
+            * 100
+            if len(score_df) > 0
+            else 0
+        )
+
+        pf = (
+            score_wins["PnL"].sum()
+            / abs(score_losses["PnL"].sum())
+            if len(score_losses) > 0
+            and abs(score_losses["PnL"].sum()) > 0
+            else 0
+        )
+        score_returns = score_df["PnL"]
+
+        if len(score_returns) > 1 and score_returns.std() > 0:
+            score_sharpe = (
+                score_returns.mean()
+                / score_returns.std()
+            ) * np.sqrt(len(score_returns))
+        else:
+            score_sharpe = 0
+        score_analysis.append(
+            {
+                "Score": score,
+                "Trades": len(score_df),
+                "Net Profit": round(
+                    score_df["PnL"].sum(), 2
+                ),
+                "Avg Trade": round(
+                    score_df["PnL"].mean(), 2
+                ),
+                "Median": round(
+                    score_df["PnL"].median(), 2
+                ),
+                "WinRate %": round(
+                    win_rate, 2
+                ),
+                "ProfitFactor": round(
+                    pf, 2
+                ),
+                "Sharpe": round(score_sharpe, 2),
+            }
+        )
+
+    score_analysis = pd.DataFrame(
+        score_analysis
+    )
+
+    st.dataframe(
+        score_analysis,
+        use_container_width=True
+    )
+
+    st.subheader("ADX Bucket Analysis")
+
+    adx_analysis = []
+
+    adx_ranges = [
+        (25, 30),
+        (30, 35),
+        (35, 40),
+        (40, 50),
+        (50, 999)
+    ]
+
+    for low, high in adx_ranges:
+
+        bucket_df = trades_df[
+            (trades_df["ADX"] >= low)
+            &
+            (trades_df["ADX"] < high)
+        ]
+
+        if len(bucket_df) == 0:
+            continue
+
+        wins_bucket = bucket_df[
+            bucket_df["PnL"] > 0
+        ]
+
+        losses_bucket = bucket_df[
+            bucket_df["PnL"] <= 0
+        ]
+
+        gross_profit = wins_bucket["PnL"].sum()
+        gross_loss = abs(
+            losses_bucket["PnL"].sum()
+        )
+
+        pf = (
+            gross_profit / gross_loss
+            if gross_loss > 0
+            else 0
+        )
+
+        expectancy = bucket_df["PnL"].mean()
+
+        adx_analysis.append(
+            {
+                "ADX Range": f"{low}-{high}",
+                "Trades": len(bucket_df),
+                "Win %": round(
+                    len(wins_bucket)
+                    / len(bucket_df)
+                    * 100,
+                    1
+                ),
+                "PF": round(pf, 2),
+                "Expectancy": round(
+                    expectancy,
+                    2
+                )
+            }
+        )
+
+    adx_analysis = pd.DataFrame(
+        adx_analysis
+    )
+
+    st.dataframe(
+        adx_analysis,
+        use_container_width=True
+    )
+if False:
+    st.subheader("RSI Bucket Analysis")
+
+    rsi_analysis = []
+
+    rsi_ranges = [
+        (40,45),
+        (45,50),
+        (50,55),
+        (55,60),
+        (60,65),
+        (65,70)
+    ]
+
+    for low, high in rsi_ranges:
+
+        bucket_df = trades_df[
+            (trades_df["RSI"] >= low)
+            &
+            (trades_df["RSI"] < high)
+        ]
+
+        if len(bucket_df) == 0:
+            continue
+
+        wins_bucket = bucket_df[
+            bucket_df["PnL"] > 0
+        ]
+
+        losses_bucket = bucket_df[
+            bucket_df["PnL"] <= 0
+        ]
+
+        gross_profit = wins_bucket["PnL"].sum()
+
+        gross_loss = abs(
+            losses_bucket["PnL"].sum()
+        )
+
+        pf = (
+            gross_profit / gross_loss
+            if gross_loss > 0
+            else 0
+        )
+
+        expectancy = bucket_df["PnL"].mean()
+
+        rsi_analysis.append(
+            {
+                "RSI Range": f"{low}-{high}",
+                "Trades": len(bucket_df),
+                "Win %": round(
+                    len(wins_bucket)
+                    / len(bucket_df)
+                    * 100,
+                    1
+                ),
+                "PF": round(pf, 2),
+                "Expectancy": round(
+                    expectancy,
+                    2
+                )
+            }
+        )
+
+    rsi_analysis = pd.DataFrame(
+        rsi_analysis
+    )
+
+    st.dataframe(
+        rsi_analysis,
+        use_container_width=True
+    )
+# ==========================
+# LONG / SHORT ANALYSIS
+# ==========================
+
+long_trades = trades_df[
+    trades_df["Side"] == "LONG"
+]
+
+short_trades = trades_df[
+    trades_df["Side"] == "SHORT"
+]
+
+long_pnl = (
+    long_trades["PnL"].sum()
+    if len(long_trades) > 0
+    else 0
+)
+
+short_pnl = (
+    short_trades["PnL"].sum()
+    if len(short_trades) > 0
+    else 0
+)
+
+gross_profit = wins["PnL"].sum()
+gross_loss = abs(losses["PnL"].sum())
+win_rate = (
+    len(wins) / len(trades_df) * 100
+    if len(trades_df) > 0
+    else 0
+)
+
+profit_factor = (
+    gross_profit / gross_loss
+    if gross_loss > 0
+    else 0
+)
+
+net_profit = trades_df["PnL"].sum()
+profit_per_trade = (
+    net_profit / len(trades_df)
+    if len(trades_df) > 0
+    else 0
+)
+
+if max_drawdown > 0:
+    recovery_factor = (
+        net_profit / max_drawdown
+    )
+else:
+    recovery_factor = 0
+
+avg_win = (
+    wins["PnL"].mean()
+    if len(wins) > 0
+    else 0
+)
+
+avg_loss = (
+    abs(losses["PnL"].mean())
+    if len(losses) > 0
+    else 0
+)
+
+expectancy = (
+    (win_rate / 100) * avg_win
+    -
+    (1 - win_rate / 100) * avg_loss
+)
+
+reward_risk = (
+    avg_win / avg_loss
+    if avg_loss > 0
+    else 0
+)
+
+p = win_rate / 100
+
+kelly = (
+    ((p * (reward_risk + 1) - 1)
+     / reward_risk)
+    * 100
+    if reward_risk > 0
+    else 0
+)
+
+returns = trades_df["PnL"]
+
+if len(returns) > 1 and returns.std() > 0:
+    sharpe = (
+        returns.mean()
+        / returns.std()
+    ) * np.sqrt(len(returns))
+else:
+    sharpe = 0
+
+
+long_wins = long_trades[
+    long_trades["PnL"] > 0
+]
+
+long_losses = long_trades[
+    long_trades["PnL"] <= 0
+]
+
+long_pf = (
+    long_wins["PnL"].sum()
+    /
+    abs(long_losses["PnL"].sum())
+    if len(long_losses) > 0
+    and abs(long_losses["PnL"].sum()) > 0
+    else 0
+)
+
+st.subheader("LONG Statistics")
+
+st.metric(
+    "LONG Profit Factor",
+    round(long_pf, 2)
+)
+
+st.header("⚔ LONG vs SHORT")
+
+c1, c2 = st.columns(2)
+
+with c1:
+
+    st.metric(
+        "LONG Trades",
+        len(long_trades)
+    )
+
+    st.metric(
+        "LONG Net Profit",
+        round(long_pnl, 2)
+    )
+
+with c2:
+
+    st.metric(
+        "SHORT Trades",
+        len(short_trades)
+    )
+
+    st.metric(
+        "SHORT Net Profit",
+        round(short_pnl, 2)
+    )
+
+st.divider()
+if walk_forward:
+    st.header("📊 TEST Performance")
+else:
+    st.header("📊 Performance")
+
+c1, c2, c3 = st.columns(3)
+
+with c1:
+    st.metric("Trades", len(trades_df))
+    st.metric("Win Rate %", round(win_rate, 2))
+    st.metric("Profit Factor", round(profit_factor, 2))
+
+with c2:
+    st.metric("Net Profit", round(net_profit, 2))
+    st.metric("Average Win", round(avg_win, 2))
+    st.metric("Average Loss", round(avg_loss, 2))
+    st.metric("Profit/Trade",round(profit_per_trade, 2))
+
+with c3:
+    st.metric(
+        "Expectancy",
+        round(expectancy, 2)
+    )
+
+    st.metric(
+        "Max DD",
+        round(max_drawdown, 2)
+    )
+
+    st.metric(
+        "Recovery",
+        round(recovery_factor, 2)
+    )
+
+    st.metric(
+        "Sharpe",
+        round(sharpe, 2)
+    )
+# ==========================
+# LIVE DASHBOARD
+# ==========================
+
+# ==========================
+# DATA STATUS
+# ==========================
+
+last_candle = pd.Timestamp(df.index[-1])
+
+# ugyanabban az időzónában számolunk
+now = pd.Timestamp.now(tz=last_candle.tz)
+
+# eltelt idő az aktuális gyertya kezdete óta
+current_bar_age = (
+    now - last_candle
+).total_seconds() / 60
+
+# következő gyertya ideje
+next_candle = last_candle + pd.Timedelta(hours=1)
+
+minutes_to_next = (
+    next_candle - now
+).total_seconds() / 60
+
+mobile_mode = st.sidebar.checkbox(
+    "Mobile Mode",
+    value=True
+)
+
+st.header("📈 Market Status")
+
+st.subheader("Data Status")
+
+c1, c2, c3 = st.columns(3)
+
+c1.metric(
+    "Last Candle",
+    last_candle.strftime("%Y-%m-%d %H:%M")
+)
+
+c2.metric(
+    "Current Bar Age (min)",
+    round(current_bar_age, 1)
+)
+
+c3.metric(
+    "Next Candle In (min)",
+    max(round(minutes_to_next, 1), 0)
+)
+
+if current_bar_age < 90:
+
+    st.success(
+        f"🟢 Market Active ({current_bar_age:.1f} min old)"
+    )
+
+elif current_bar_age < 300:
+
+    st.warning(
+        f"🟡 Delayed Data ({current_bar_age:.1f} min old)"
+    )
+
+else:
+
+    st.error(
+        f"🔴 Market Closed ({current_bar_age:.1f} min old)"
+    )
+
+st.info(
+    f"""
+Last Candle:
+{last_candle.strftime('%Y-%m-%d %H:%M %Z')}
+"""
+)
+
+if current_bar_age > 300:
+
+    st.info(
+        "Market appears closed or data feed inactive."
+    )
+
+st.divider()
+
+st.header("🎯 Live Signal")
+
+latest = df.iloc[-1]
+
+long_score_live = signal_score(
+    latest,
+    adx_threshold,
+    "LONG"
+)
+
+short_score_live = signal_score(
+    latest,
+    adx_threshold,
+    "SHORT"
+)
+
+trend_live = (
+    latest["Close"] > latest["EMA20"]
+    and latest["EMA20"] > latest["EMA50"]
+    and latest["EMA50"] > latest["EMA200"]
+)
+
+volatility_live = (
+    latest["ATR14"]
+    >
+    latest["ATR50"] * atr_factor
+)
+
+rsi_live = (
+    long_rsi_min <= latest["RSI"] <= long_rsi_max
+)
+
+pullback_score_live = 0
+
+if latest["Low"] <= latest["EMA20"]:
+    pullback_score_live += 1
+
+if latest["Close"] > latest["Open"]:
+    pullback_score_live += 1
+
+if latest["RSI"] > 50:
+    pullback_score_live += 1
+
+if latest["ATR14"] > latest["ATR50"]:
+    pullback_score_live += 1
+
+long_pullback_live = (
+    pullback_score_live >= pullback_threshold
+)
+
+long_signal = (
+    long_score_live >= signal_threshold
+    and trend_live
+    and long_pullback_live
+    and volatility_live
+    and rsi_live
+)
+
+short_trend_live = (
+    latest["Close"] < latest["EMA20"]
+    and latest["EMA20"] < latest["EMA50"]
+    and latest["EMA50"] < latest["EMA200"]
+)
+
+short_rsi_live = (
+    latest["RSI"] <= short_rsi_max
+)
+
+short_signal = (
+    enable_short
+    and short_score_live >= signal_threshold
+    and short_trend_live
+    and volatility_live
+    and short_rsi_live
+)
+
+if long_signal:
+    st.success(
+        "🟢 LONG SIGNAL ACTIVE"
+    )
+
+elif short_signal:
+    st.warning(
+        "🔴 SHORT SIGNAL ACTIVE"
+    )
+
+else:
+    st.error(
+        "⚪ NO SIGNAL"
+    )
+ 
+    
+confidence = (
+    max(
+        long_score_live,
+        short_score_live
+    ) / 5
+) * 100
+
+best_score_live = max(
+    long_score_live,
+    short_score_live
+)
+
+trend_ok_live = (
+    trend_live
+    or short_trend_live
+)
+
+if (
+    best_score_live >= 5
+    and trend_ok_live
+):
+    grade = "A"
+
+elif best_score_live >= 4:
+    grade = "B"
+
+elif best_score_live >= 3:
+    grade = "C"
+
+else:
+    grade = "D"
+
+
+st.divider()
+st.header("📋 Trade Plan")
+
+entry_price = latest["Close"]
+atr = latest["ATR14"]
+
+if short_signal:
+    stop_price = (
+        entry_price + atr * 2
+    )
+    target_price = (
+        entry_price - atr * tp_atr_mult
+    )
+else:
+    stop_price = (
+        entry_price - atr * 2
+    )
+    target_price = (
+        entry_price + atr * tp_atr_mult
+    )
+
+c1, c2, c3, c4= st.columns(4)
+
+c1.metric(
+    "Entry",
+    round(entry_price, 2)
+)
+
+c2.metric(
+    "Stop",
+    round(stop_price, 2)
+)
+
+c3.metric(
+    "Target",
+    round(target_price, 2)
+)
+c4.metric(
+    "ATR(14)",
+    round(latest["ATR14"], 2)
+)    
+c1, c2, c3 = st.columns(3)
+
+c1.metric(
+    "RSI",
+    round(latest["RSI"], 1)
+)
+
+c2.metric(
+    "ADX",
+    round(latest["ADX"], 1)
+)
+
+c3.metric(
+    "ATR14",
+    round(latest["ATR14"], 2)
+)
+st.header("🛡 Risk Management")
+
+current_equity = float(
+    equity_curve.iloc[-1]
+)
+
+risk_amount = (
+    current_equity
+    * risk_percent
+    / 100
+)
+
+risk_per_contract = abs(
+    entry_price
+    - stop_price
+)
+
+contracts = (
+    risk_amount
+    / risk_per_contract
+    if risk_per_contract > 0
+    else 0
+)
+
+c1, c2, c3 = st.columns(3)
+
+c1.metric(
+    "Risk Amount",
+    round(risk_amount, 2)
+)
+
+c2.metric(
+    "Risk / Contract",
+    round(risk_per_contract, 2)
+)
+
+c3.metric(
+    "Suggested Contracts",
+    round(contracts, 2)
+)
+st.header("✅ Trade Quality")
+
+reward = abs(
+    target_price
+    - entry_price
+)
+
+risk = abs(
+    entry_price
+    - stop_price
+)
+
+rr_ratio = (
+    reward / risk
+    if risk > 0
+    else 0
+)
+
+c1, c2, c3 = st.columns(3)
+
+c1.metric(
+    "Reward",
+    round(reward, 2)
+)
+
+c2.metric(
+    "Risk",
+    round(risk, 2)
+)
+
+c3.metric(
+    "Reward/Risk",
+    round(rr_ratio, 2)
+)
+
+st.divider()
+
+trade_ready = (
+    grade == "A"
+    and long_signal
+)
+
+if trade_ready:
+    st.success("✅ TRADE READY")
+else:
+    st.warning("⛔ SKIP TRADE")
+
+if mobile_mode and not trade_ready:
+    st.info("Waiting for Grade A setup")
+    st.stop()
+
+if mobile_mode:
+
+    st.title("📱 NQ Signal")
+
+    st.metric("Grade", grade)
+
+    st.metric(
+        "Score",
+        f"{best_score_live}/5"
+    )
+
+    st.metric(
+        "ADX",
+        round(latest["ADX"],1)
+    )
+
+    st.metric(
+        "RSI",
+        round(latest["RSI"],1)
+    )
+
+    st.metric(
+        "Entry",
+        round(entry_price,2)
+    )
+
+    st.metric(
+        "Stop",
+        round(stop_price,2)
+    )
+
+    st.metric(
+        "Target",
+        round(target_price,2)
+    )
+
+    st.stop()
+
+st.divider()
+
+st.subheader("📋 Setup Status")
+
+missing = []
+
+if not trend_live:
+    missing.append("Trend")
+
+if not volatility_live:
+    missing.append("Volatility")
+
+if not rsi_live:
+    missing.append("RSI")
+
+if not long_pullback_live:
+    missing.append("Pullback")
+
+c1, c2 = st.columns(2)
+
+with c1:
+    st.metric(
+        "Score",
+        f"{long_score_live}/5"
+    )
+
+    st.metric(
+        "Confidence",
+        f"{round(confidence,1)} %"
+    )
+
+    st.metric(
+        "Grade",
+        grade
+    )
+
+with c2:
+
+    st.write(
+        f"Trend: {'✅' if trend_live else '❌'}"
+    )
+
+    st.write(
+        f"Pullback: {'✅' if long_pullback_live else '❌'}"
+    )
+
+    st.write(
+        f"Volatility: {'✅' if volatility_live else '❌'}"
+    )
+
+    st.write(
+        f"RSI: {'✅' if rsi_live else '❌'}"
+    )
+
+    if len(missing) == 0:
+        st.success("✅ Setup Complete")
+    else:
+        st.warning(
+            "Missing: " +
+            ", ".join(missing)
+        )
+
+st.divider()
+
+with st.expander(
+    "📚 Setup History",
+    expanded=False
+):
+
+    history = []
+    last_added = None
+    for i in range(
+        200,
+        len(df)
+    ):
+
+        row = df.iloc[i]
+
+        score = signal_score(
+            row,
+            adx_threshold,
+            "LONG"
+        )
+
+        trend_hist = (
+            row["Close"] > row["EMA20"]
+            and row["EMA20"] > row["EMA50"]
+            and row["EMA50"] > row["EMA200"]
+        )
+            
+        volatility_hist = (
+            row["ATR14"] >
+            row["ATR50"] * atr_factor
+        )
+
+        rsi_hist = (
+            long_rsi_min <= row["RSI"] <= long_rsi_max
+        )
+
+        pullback_score_hist = 0
+
+        if row["Low"] <= row["EMA20"]:
+            pullback_score_hist += 1
+
+        if row["Close"] > row["Open"]:
+            pullback_score_hist += 1
+
+        if row["RSI"] > 50:
+            pullback_score_hist += 1
+
+        if row["ATR14"] > row["ATR50"]:
+            pullback_score_hist += 1
+
+        long_pullback_hist = (
+            pullback_score_hist >= pullback_threshold
+        )
+
+        session_hist = session_filter(df.index[i])
+
+        if (
+            score >= signal_threshold
+            and trend_hist
+            and long_pullback_hist
+            and volatility_hist
+            and rsi_hist
+            and session_hist
+        ):
+
+            if len(history) > 0:
+
+                last_time = pd.to_datetime(
+                    history[-1]["Time"]
+                ).tz_localize(None)
+
+                current_time = df.index[i].tz_localize(None)
+
+                if (
+                    current_time - last_time
+                ).total_seconds() < 24 * 3600:
+                    continue
+
+            future_bars = 24
+
+            if i + future_bars < len(df):
+                future_return = (
+                    (
+                        df["Close"].iloc[i + future_bars]
+                        - row["Close"]
+                    )
+                    / row["Close"]
+                ) * 100
+            else:
+                future_return = np.nan
+            history.append(
+                {
+                    "Time": df.index[i].strftime(
+                        "%Y-%m-%d %H:%M"
+                    ),
+                    "Score": score,
+                    "Grade": (
+                        "A"
+                        if score == 5
+                        else "B"
+                    ),
+                    "RSI": round(
+                        row["RSI"],
+                        1
+                    ),
+                    "ADX": round(
+                        row["ADX"],
+                        1
+                    ),
+                    "Close": round(
+                        row["Close"],
+                        2
+                    ),
+                    "ATR Ratio": round(
+                        row["ATR14"] / row["ATR50"],
+                        2
+                    ),
+                }
+            )
+    st.metric(
+        "Setups Found",
+        len(history)
+    )
+    if len(history):
+
+        history_df = pd.DataFrame(
+            history
+        )
+
+        history_df = history_df.iloc[::-1]
+        history_df = history_df.head(30)
+
+        st.dataframe(
+            history_df,
+            use_container_width=True
+        )
+
+        csv_history = (
+            history_df
+            .to_csv(index=False)
+            .encode("utf-8")
+        )
+
+        st.download_button(
+            label="📥 Download Setup History",
+            data=csv_history,
+            file_name="setup_history.csv",
+            mime="text/csv"
+        )
+
+    else:
+
+        st.info(
+            "No setups found."
+        )
+
+
+# ==========================
+# LIVE MARKET CHART
+# ==========================
+
+
+st.divider()
+
+st.subheader("Live Market Chart")
+
+# Utolsó 168 gyertya (~1 hét 1H charton)
+chart_df = df.tail(168)
+
+fig_price = go.Figure()
+
+# ---------- Candlestick ----------
+fig_price.add_trace(
+    go.Candlestick(
+    x=chart_df.index,
+    open=chart_df["Open"],
+    high=chart_df["High"],
+    low=chart_df["Low"],
+    close=chart_df["Close"],
+    name="Price"
+    )
+)
+# ---------- EMA20 ----------
+fig_price.add_trace(
+    go.Scatter(
+        x=chart_df.index,
+        y=chart_df["EMA20"],
+        name="EMA20",
+        line=dict(color="cyan", width=2)
+    )
+)
+# ---------- EMA50 ----------
+fig_price.add_trace(
+    go.Scatter(
+        x=chart_df.index,
+        y=chart_df["EMA50"],
+        name="EMA50",
+        line=dict(color="orange", width=2)
+    )
+)
+# ---------- EMA200 ----------
+fig_price.add_trace(
+    go.Scatter(
+        x=chart_df.index,
+        y=chart_df["EMA200"],
+        name="EMA200",
+        line=dict(color="red", width=3)
+    )
+)
+# ---------- Csak aktív long setup esetén ----------
+if long_signal:
+
+    fig_price.add_hline(
+        y=entry_price,
+        line_color="yellow",
+        line_width=3,
+        annotation_text="🟡 ENTRY",
+    )
+
+    fig_price.add_hline(
+        y=stop_price,
+        line_color="red",
+        line_width=3,
+        annotation_text="🔴 STOP",
+    )
+
+    fig_price.add_hline(
+        y=target_price,
+        line_color="lime",
+        line_width=3,
+        annotation_text="🟢 TARGET",
+    )
+
+    fig_price.add_hrect(
+        y0=stop_price,
+        y1=entry_price,
+        fillcolor="red",
+        opacity=0.12,
+        line_width=0
+    )
+
+    fig_price.add_hrect(
+        y0=entry_price,
+        y1=target_price,
+        fillcolor="green",
+        opacity=0.12,
+        line_width=0
+    )
+
+elif short_signal:
+
+    fig_price.add_hline(
+        y=entry_price,
+        line_color="yellow",
+        line_width=3,
+        annotation_text="🟡 SHORT ENTRY",
+    )
+
+    fig_price.add_hline(
+        y=stop_price,
+        line_color="red",
+        line_width=3,
+        annotation_text="🔴 SHORT STOP",
+    )
+
+    fig_price.add_hline(
+        y=target_price,
+        line_color="lime",
+        line_width=3,
+        annotation_text="🟢 SHORT TARGET",
+    )
+
+    fig_price.add_hrect(
+        y0=entry_price,
+        y1=stop_price,
+        fillcolor="red",
+        opacity=0.12,
+        line_width=0
+    )
+
+    fig_price.add_hrect(
+        y0=target_price,
+        y1=entry_price,
+        fillcolor="green",
+        opacity=0.12,
+        line_width=0
+    )
+
+
+fig_price.update_layout(
+    height=750,
+    title=f"{symbol} Live Market Chart",
+    xaxis_title="Time",
+    yaxis_title="Price",
+    xaxis_rangeslider_visible=False,
+    showlegend=True
+)
+
+# hétvégi lyukak elrejtése
+fig_price.update_xaxes(
+    rangebreaks=[
+        dict(bounds=["sat", "mon"])
+    ]
+)
+
+st.plotly_chart(
+    fig_price,
+    use_container_width=True
+)
+
+# ==========================
+# EQUITY CURVE
+# ==========================
+
+st.divider()
+
+st.subheader("Equity Curve")
+
+fig = go.Figure()
+
+fig.add_trace(
+    go.Scatter(
+        y=equity_curve,
+        mode="lines",
+        name="Equity"
+    )
+)
+
+fig.update_layout(
+    height=500,
+    xaxis_title="Trade Number",
+    yaxis_title="Equity ($)"
+)
+
+st.plotly_chart(
+    fig,
+    use_container_width=True
+)
+
+if len(trades_df):
+
+    with st.expander("📑 Trade List", expanded=False):
+        st.dataframe(trades_df)
+    with st.expander("🔴 Worst Trades", expanded=False):
+
+        losers = trades_df[
+            trades_df["PnL"] < 0
+        ]
+
+        losers = losers.sort_values(
+            "PnL"
+        )
+
+        st.dataframe(
+            losers[
+                [
+                    "PnL",
+                    "ADX",
+                    "RSI",
+                    "ATR_Ratio",
+                    "Hours",
+                    "Reason"
+                ]
+            ],
+            use_container_width=True
+        )    
+
+    st.subheader("Trade Sides")
+
+    st.write(
+        trades_df["Side"].value_counts()
+    )
+
+else:
+
+    st.warning("No trades generated.")
+
+
+csv = trades_df.to_csv(
+    index=False
+).encode("utf-8")
+
+st.download_button(
+    label="Download Trades CSV",
+    data=csv,
+    file_name="trades.csv",
+    mime="text/csv"
+)
+
+if len(trades_df) == 0:
+    st.warning("No trades generated.")
+    st.stop()
+    
+# ==========================
+# MONTE CARLO 
+# ==========================
+
+monte_runs = 1000
+
+final_equities = []
+max_dd_list = []
+
+trade_returns = trades_df["PnL"].values
+
+for _ in range(monte_runs):
+
+    shuffled = np.random.choice(
+        trade_returns,
+        size=len(trade_returns),
+        replace=True
+    )
+
+    equity = start_equity
+
+    peak_equity = equity
+
+    max_dd = 0
+
+    for pnl in shuffled:
+
+        equity += pnl
+
+        peak_equity = max(
+            peak_equity,
+            equity
+        )
+
+        drawdown = (
+            peak_equity - equity
+        )
+
+        max_dd = max(
+            max_dd,
+            drawdown
+        )
+
+    final_equities.append(
+        equity
+    )
+
+    max_dd_list.append(
+        max_dd
+    )
+
+mc_min = np.min(final_equities)
+mc_avg = np.mean(final_equities)
+mc_max = np.max(final_equities)
+
+mc_dd_min = np.min(max_dd_list)
+mc_dd_avg = np.mean(max_dd_list)
+mc_dd_max = np.max(max_dd_list)
+
+st.divider()
+with st.expander("🎲 Monte Carlo", expanded=False):
+    st.subheader("Monte Carlo")
+
+    c1, c2, c3 = st.columns(3)
+
+    c1.metric(
+        "Worst Equity",
+        round(mc_min, 2)
+    )
+
+    c2.metric(
+        "Average Equity",
+        round(mc_avg, 2)
+    )
+
+    c3.metric(
+        "Best Equity",
+        round(mc_max, 2)
+    )
+
+    fig_mc = go.Figure()
+
+    fig_mc.add_histogram(
+        x=max_dd_list,
+        nbinsx=30
+    )
+
+    fig_mc.update_layout(
+        title="Monte Carlo Drawdown Distribution",
+        xaxis_title="Drawdown",
+        yaxis_title="Frequency"
+    )
+
+    st.plotly_chart(
+        fig_mc,
+        use_container_width=True
+    )
+
+    # ==========================
+    # MONTE CARLO DRAWDOWN 
+    # ==========================
+
+    st.subheader(
+        "Monte Carlo Drawdown"
+    )
+
+    c1, c2, c3 = st.columns(3)
+
+    c1.metric(
+        "Best DD",
+        round(mc_dd_min, 2)
+    )
+
+    c2.metric(
+        "Average DD",
+        round(mc_dd_avg, 2)
+    )
+
+    c3.metric(
+        "Worst DD",
+        round(mc_dd_max, 2)
+    )
+
+    fig_eq = go.Figure()
+
+    fig_eq.add_histogram(
+        x=final_equities,
+        nbinsx=30
+    )
+
+    fig_eq.update_layout(
+        title="Monte Carlo Final Equity Distribution",
+        xaxis_title="Final Equity",
+        yaxis_title="Frequency"
+    )
+
+    st.plotly_chart(
+        fig_eq,
+        use_container_width=True
+    )
