@@ -1922,6 +1922,7 @@ if (
     trade_ready
     and not already_sent
 ):
+    st.error("PUSH TRIGGERED")
     send_push(
             "NQ Grade A Signal",
             f"""
