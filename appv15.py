@@ -5,14 +5,15 @@ import yfinance as yf
 import plotly.graph_objects as go
 import time
 from datetime import datetime
+import os
 from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(
-    page_title="CFD Strategy Dashboard V15",
+    page_title="CFD NQ Strategy Dashboard V15",
     layout="wide"
 )
 
-st.title("CFD Strategy Dashboard V15")
+st.title("CFD NQ Strategy Dashboard V15")
 
 # =====================================================
 # SIDEBAR
@@ -47,13 +48,6 @@ st.sidebar.subheader("Entry Filters")
 enable_short = st.sidebar.checkbox(
     "Enable Short Trades",
     value=False
-)
-
-adx_threshold = st.sidebar.slider(
-    "ADX Threshold",
-    20,
-    40,
-    25
 )
 
 signal_threshold = st.sidebar.slider(
@@ -218,11 +212,8 @@ def load_data(symbol, period):
 
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = df.columns.get_level_values(0)
-    st.write("Before dropna:", len(df))
-    st.write(df.isna().sum())
+
     return df.dropna()
-
-
 # =====================================================
 # ATR
 # =====================================================
@@ -362,7 +353,7 @@ def build_indicators(df):
 # SIGNAL SCORE V7
 # =====================================================
 
-def signal_score(row, adx_limit, side="LONG"):
+def signal_score(row, side="LONG"):
 
     score = 0
 
@@ -388,7 +379,7 @@ def signal_score(row, adx_limit, side="LONG"):
         if row["EMA50"] < row["EMA200"]:
                 score += 1
 
-    if row["ADX"] > adx_limit:
+    if row["ADX"] >= 45:
         score += 1
 
     if row["ATR14"] > row["ATR50"]:
@@ -424,7 +415,7 @@ df = load_data(
 )
 
 df = build_indicators(df)
-st.write("Rows after indicators:", len(df))
+
 if walk_forward:
 
     split = int(len(df) * 0.7)
@@ -503,13 +494,11 @@ def run_backtest(df):
 
         long_score = signal_score(
             row,
-            adx_threshold,
             "LONG"
         )
 
         short_score = signal_score(
             row,
-            adx_threshold,
             "SHORT"
         )
 
@@ -518,22 +507,6 @@ def run_backtest(df):
             >
             row["ATR50"] * atr_factor
         )
-
-        if i == 500:
-            st.write(
-                "ADX:",
-                row["ADX"],
-                "RSI:",
-                row["RSI"],
-                "Score:",
-                long_score,
-                "Trend:",
-                long_trend,
-                "Pullback:",
-                long_pullback,
-                "Volatility:",
-                volatility_ok
-            )
 
         session_ok = session_filter(
             current_time
@@ -788,8 +761,7 @@ def run_backtest(df):
             i = j
 
         i += 1
-    st.write("Score hits:", score_hits)
-    st.write("Trades created:", len(trades))
+
     return (
         pd.DataFrame(trades),
         pd.Series(equity_curve)
@@ -1638,13 +1610,11 @@ latest = df.iloc[-1]
 
 long_score_live = signal_score(
     latest,
-    adx_threshold,
     "LONG"
 )
 
 short_score_live = signal_score(
     latest,
-    adx_threshold,
     "SHORT"
 )
 
@@ -1896,6 +1866,59 @@ trade_ready = (
     and long_signal
 )
 
+signal_id = (
+    f"{symbol}_"
+    f"{grade}_"
+    f"{round(entry_price,2)}_"
+    f"{last_candle.strftime('%Y%m%d%H')}"
+)
+
+signal_file = "live_signals.csv"
+
+new_signal = pd.DataFrame([{
+    "Timestamp": datetime.now(),
+    "Symbol": symbol,
+    "Grade": grade,
+    "Entry": round(entry_price, 2),
+    "SL": round(stop_price, 2),
+    "TP": round(target_price, 2),
+    "RR": round(rr_ratio, 2),
+    "ADX": round(latest["ADX"], 1),
+    "RSI": round(latest["RSI"], 1),
+    "SignalID": signal_id
+}])
+
+already_sent = False
+
+if os.path.exists(signal_file):
+    old_signals = pd.read_csv(signal_file)
+
+    if (
+        "SignalID" in old_signals.columns
+        and signal_id in old_signals["SignalID"].values
+    ):
+        already_sent = True
+
+if (
+    trade_ready
+    and not already_sent
+):
+    if os.path.exists(signal_file):
+        old_signals = pd.read_csv(signal_file)
+        old_signals = pd.concat(
+            [old_signals, new_signal],
+            ignore_index=True
+        )
+        old_signals.to_csv(
+            signal_file,
+            index=False
+        )
+    else:
+        new_signal.to_csv(
+            signal_file,
+            index=False
+        )
+
 if trade_ready:
     st.success("✅ TRADE READY")
 else:
@@ -1907,6 +1930,7 @@ if mobile_mode and not trade_ready:
 
 if mobile_mode:
 
+    st.success("✅ TRADE READY")
     st.title("📱 NQ Signal")
 
     st.metric("Grade", grade)
@@ -2023,7 +2047,6 @@ with st.expander(
 
         score = signal_score(
             row,
-            adx_threshold,
             "LONG"
         )
 
@@ -2394,7 +2417,19 @@ st.download_button(
     file_name="trades.csv",
     mime="text/csv"
 )
+if os.path.exists("live_signals.csv"):
 
+    with open(
+        "live_signals.csv",
+        "rb"
+    ) as f:
+
+        st.download_button(
+            label="📥 Download Signal Log",
+            data=f,
+            file_name="live_signals.csv",
+            mime="text/csv"
+        )
 if len(trades_df) == 0:
     st.warning("No trades generated.")
     st.stop()
