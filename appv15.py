@@ -1082,6 +1082,10 @@ if len(trades_df) == 0:
     st.warning("No trades generated.")
 
     st.stop()
+
+st.success("✅ APP ELJUTOTT A KPI BLOKKIG")
+st.stop()
+
 wins = trades_df[trades_df["PnL"] > 0]
 losses = trades_df[trades_df["PnL"] <= 0]
 
