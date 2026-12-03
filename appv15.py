@@ -1,3 +1,5 @@
+import os
+import request
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -7,6 +9,22 @@ import time
 from datetime import datetime
 import os
 from streamlit_autorefresh import st_autorefresh
+
+def send_push(title, message):
+
+    token = st.secrets["PUSHOVER_TOKEN"]
+    user = st.secrets["PUSHOVER_USER"]
+
+    requests.post(
+        "https://api.pushover.net/1/messages.json",
+        data={
+            "token": token,
+            "user": user,
+            "title": title,
+            "message": message
+        },
+        timeout=10
+    )
 
 st.set_page_config(
     page_title="CFD NQ Strategy Dashboard V15",
@@ -1903,6 +1921,19 @@ if (
     trade_ready
     and not already_sent
 ):
+    send_push(
+            "NQ Grade A Signal",
+            f"""
+Grade: {grade}
+Score: {best_score_live}/5
+Entry: {round(entry_price,2)}
+Stop: {round(stop_price,2)}
+Target: {round(target_price,2)}
+ADX: {round(latest['ADX'],1)}
+RSI: {round(latest['RSI'],1)}
+"""
+    )
+    
     if os.path.exists(signal_file):
         old_signals = pd.read_csv(signal_file)
         old_signals = pd.concat(
