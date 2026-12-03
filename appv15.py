@@ -2469,7 +2469,7 @@ if len(trades_df) == 0:
 # MONTE CARLO 
 # ==========================
 
-monte_runs = 1000
+monte_runs = 10
 
 final_equities = []
 max_dd_list = []
