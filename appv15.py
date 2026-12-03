@@ -1565,10 +1565,8 @@ minutes_to_next = (
     next_candle - now
 ).total_seconds() / 60
 
-mobile_mode = st.sidebar.checkbox(
-    "Mobile Mode",
-    value=True
-)
+mobile_mode = False
+
 
 st.header("📈 Market Status")
 
