@@ -26,8 +26,6 @@ def send_push(title, message):
         timeout=10
     )
 
-    st.write("PUSH STATUS:", r.status_code)
-    st.write("PUSH RESPONSE:", r.text)
     
 st.set_page_config(
     page_title="CFD NQ Strategy Dashboard V15",
@@ -1883,7 +1881,10 @@ c3.metric(
 
 st.divider()
 
-trade_ready = True
+trade_ready = (
+    grade == "A"
+    and long_signal
+)
 
 
 signal_id = (
@@ -1918,15 +1919,12 @@ if os.path.exists(signal_file):
         and signal_id in old_signals["SignalID"].values
     ):
         already_sent = True
-st.write("grade =", grade)
-st.write("trade_ready =", trade_ready)
-st.write("already_sent =", already_sent)
 
 if (
     trade_ready
     and not already_sent
 ):
-    st.error("PUSH TRIGGERED")
+
 #    send_push(
 #            "NQ Grade A Signal",
 #            f"""
