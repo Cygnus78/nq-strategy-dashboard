@@ -26,6 +26,9 @@ def send_push(title, message):
         timeout=10
     )
 
+    st.write("PUSH STATUS:", r.status_code)
+    st.write("PUSH RESPONSE:", r.text)
+    
 st.set_page_config(
     page_title="CFD NQ Strategy Dashboard V15",
     layout="wide"
