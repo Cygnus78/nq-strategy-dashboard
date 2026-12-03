@@ -1917,6 +1917,9 @@ if os.path.exists(signal_file):
         and signal_id in old_signals["SignalID"].values
     ):
         already_sent = True
+st.write("grade =", grade)
+st.write("trade_ready =", trade_ready)
+st.write("already_sent =", already_sent)
 
 if (
     trade_ready
