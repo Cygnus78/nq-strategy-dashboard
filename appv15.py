@@ -567,7 +567,7 @@ def run_backtest(df):
             and session_ok
             and rsi_ok
             and adx_bucket_ok
-            and breakout_ok
+  #         and breakout_ok
         ):
 
             side = "LONG"
