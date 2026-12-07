@@ -536,7 +536,7 @@ def run_backtest(df):
         )
 
         adx_bucket_ok = (
-            row["ADX"] >= 45
+            row["ADX"] >= 35
         )
         
         short_rsi_ok = (
@@ -557,7 +557,7 @@ def run_backtest(df):
         if long_score >= signal_threshold:
             score_hits += 1
         breakout_ok = (
-            row["Close"] > df.iloc[i-1]["High"]
+            row["High"] > df.iloc[i-1]["High"]
         )
         if (
             long_score >= signal_threshold
