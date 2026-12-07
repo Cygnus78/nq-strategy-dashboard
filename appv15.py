@@ -536,7 +536,7 @@ def run_backtest(df):
         )
 
         adx_bucket_ok = (
-            row["ADX"] >= 35
+            row["ADX"] >= 30
         )
         
         short_rsi_ok = (
