@@ -1880,7 +1880,7 @@ c3.metric(
 st.divider()
 
 trade_ready = (
-    grade == "A"
+    grade in ["A", "B"]
     and long_signal
 )
 
@@ -1923,18 +1923,18 @@ if (
     and not already_sent
 ):
 
-#    send_push(
-#            "NQ Grade A Signal",
-#            f"""
-#Grade: {grade}
-#Score: {best_score_live}/5
-#Entry: {round(entry_price,2)}
-#Stop: {round(stop_price,2)}
-#Target: {round(target_price,2)}
-#ADX: {round(latest['ADX'],1)}
-#RSI: {round(latest['RSI'],1)}
-#"""
-#    )
+    send_push(
+        "NQ Grade A Signal",
+            f"""
+Grade: {grade}
+Score: {best_score_live}/5
+Entry: {round(entry_price,2)}
+Stop: {round(stop_price,2)}
+Target: {round(target_price,2)}
+ADX: {round(latest['ADX'],1)}
+RSI: {round(latest['RSI'],1)}
+"""
+    )
     
     if os.path.exists(signal_file):
         old_signals = pd.read_csv(signal_file)
