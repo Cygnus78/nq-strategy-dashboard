@@ -28,11 +28,11 @@ def send_push(title, message):
 
     
 st.set_page_config(
-    page_title="CFD NQ Strategy Dashboard V15",
+    page_title="CFD NQ Strategy Dashboard V15 Test 2026.12.07",
     layout="wide"
 )
 
-st.title("CFD NQ Strategy Dashboard V15")
+st.title("CFD NQ Strategy Dashboard V15 Test 2026.12.07")
 
 # =====================================================
 # SIDEBAR
