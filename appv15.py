@@ -2002,6 +2002,18 @@ if mobile_mode:
 
 st.divider()
 
+st.divider()
+st.subheader("🔍 Live Debug")
+
+st.write("Long Score:", long_score_live)
+st.write("Trend:", trend_live)
+st.write("Pullback:", long_pullback_live)
+st.write("Volatility:", volatility_live)
+st.write("RSI OK:", rsi_live)
+st.write("ADX:", round(latest["ADX"],1))
+st.write("ATR Ratio:", round(latest["ATR14"]/latest["ATR50"],2))
+st.write("Trade Ready:", trade_ready)
+
 st.subheader("📋 Setup Status")
 
 missing = []
@@ -2190,6 +2202,7 @@ with st.expander(
         history_df = pd.DataFrame(
             history
         )
+        st.write("Total historical setups:", len(history_df))
 
         history_df = history_df.iloc[::-1]
         history_df = history_df.head(30)
