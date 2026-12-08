@@ -431,7 +431,7 @@ def signal_score(row, side="LONG"):
         if row["EMA50"] < row["EMA200"]:
                 score += 1
 
-    if row["ADX"] >= 45:
+    if row["ADX"] >= 35:
         score += 1
 
     if row["ATR14"] > row["ATR50"]:
@@ -569,7 +569,7 @@ def run_backtest(df):
         )
 
         adx_bucket_ok = (
-            row["ADX"] >= 30
+            row["ADX"] >= 35
         )
         
         short_rsi_ok = (
@@ -2088,7 +2088,7 @@ if not rsi_live:
 
 if not long_pullback_live:
     missing.append("Pullback")
-adx_live = latest["ADX"] >= 30
+adx_live = latest["ADX"] >= 35
 
 if not adx_live:
     missing.append("ADX")
