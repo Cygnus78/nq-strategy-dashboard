@@ -43,7 +43,7 @@ defaults = {
     "atr_factor": 0.9,
     "pullback_threshold": 3,
     "tp_atr_mult": 5.0,
-    "trail_atr_mult": 2.5
+    "trail_atr_mult": 2.5,
     "period": "180d"
 }
 if os.path.exists(SETTINGS_FILE):
@@ -223,7 +223,7 @@ if st.sidebar.button("💾 Save Settings"):
         "atr_factor": atr_factor,
         "pullback_threshold": pullback_threshold,
         "tp_atr_mult": tp_atr_mult,
-        "trail_atr_mult": trail_atr_mult
+        "trail_atr_mult": trail_atr_mult,
         "period": period
     }
 
