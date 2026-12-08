@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import time
 from datetime import datetime
 import os
+import json
 from streamlit_autorefresh import st_autorefresh
 
 def send_push(title, message):
@@ -31,9 +32,22 @@ st.set_page_config(
     page_title="CFD NQ Strategy Dashboard V15 Test 2026.12.07",
     layout="wide"
 )
-
 st.title("CFD NQ Strategy Dashboard V15 Test 2026.12.07")
 
+SETTINGS_FILE = "settings.json"
+
+defaults = {
+    "signal_threshold": 5,
+    "long_rsi_min": 40,
+    "long_rsi_max": 70,
+    "atr_factor": 0.9,
+    "pullback_threshold": 3,
+    "tp_atr_mult": 5.0,
+    "trail_atr_mult": 2.5
+}
+if os.path.exists(SETTINGS_FILE):
+    with open(SETTINGS_FILE, "r") as f:
+        defaults.update(json.load(f))
 # =====================================================
 # SIDEBAR
 # =====================================================
@@ -73,21 +87,21 @@ signal_threshold = st.sidebar.slider(
     "Signal Score Threshold",
     1,
     5,
-    5
+    defaults["signal_threshold"]
 )
 
 long_rsi_min = st.sidebar.slider(
     "Long RSI Min",
     20,
     60,
-    40
+    defaults["long_rsi_min"]
 )
 
 long_rsi_max = st.sidebar.slider(
     "Long RSI Max",
     50,
     90,
-    70
+    defaults["long_rsi_max"]
 )
 
 short_rsi_max = st.sidebar.slider(
@@ -101,14 +115,14 @@ atr_factor = st.sidebar.slider(
     "ATR Strength",
     0.7,
     1.5,
-    0.9,
+    defaults["atr_factor"],
     0.05
 )
 pullback_threshold = st.sidebar.slider(
     "Pullback Threshold",
     2,
     4,
-    3
+    defaults["pullback_threshold"]
 )
 # =====================================================
 # TRADE MANAGEMENT
@@ -119,13 +133,13 @@ st.sidebar.subheader("Trade Management")
 
 tp_atr_mult = st.sidebar.number_input(
     "TP ATR Mult",
-    value=5.0,
+    value=defaults["tp_atr_mult"],
     step=0.5
 )
 
 trail_atr_mult = st.sidebar.number_input(
     "Trail ATR Mult",
-    value=2.5,
+    value=defaults["trail_atr_mult"],
     step=0.5
 )
 
@@ -197,7 +211,22 @@ auto_refresh = st.sidebar.checkbox(
     "Auto Refresh",
     value=False
 )
+if st.sidebar.button("💾 Save Settings"):
 
+    settings = {
+        "signal_threshold": signal_threshold,
+        "long_rsi_min": long_rsi_min,
+        "long_rsi_max": long_rsi_max,
+        "atr_factor": atr_factor,
+        "pullback_threshold": pullback_threshold,
+        "tp_atr_mult": tp_atr_mult,
+        "trail_atr_mult": trail_atr_mult
+    }
+
+    with open(SETTINGS_FILE, "w") as f:
+        json.dump(settings, f)
+
+    st.sidebar.success("Settings Saved")
 refresh_interval = st.sidebar.selectbox(
     "Refresh Interval",
     [30, 60, 300],
