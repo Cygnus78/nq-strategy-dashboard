@@ -44,6 +44,7 @@ defaults = {
     "pullback_threshold": 3,
     "tp_atr_mult": 5.0,
     "trail_atr_mult": 2.5
+    "period": "180d"
 }
 if os.path.exists(SETTINGS_FILE):
     with open(SETTINGS_FILE, "r") as f:
@@ -65,10 +66,12 @@ symbol = st.sidebar.text_input(
     "NQ=F"
 )
 
+history_options = ["60d", "180d", "365d", "730d"]
+
 period = st.sidebar.selectbox(
     "History",
-    ["60d", "180d", "365d", "730d"],
-    index=1
+    history_options,
+    index=history_options.index(defaults["period"])
 )
 
 # =====================================================
@@ -221,6 +224,7 @@ if st.sidebar.button("💾 Save Settings"):
         "pullback_threshold": pullback_threshold,
         "tp_atr_mult": tp_atr_mult,
         "trail_atr_mult": trail_atr_mult
+        "period": period
     }
 
     with open(SETTINGS_FILE, "w") as f:
