@@ -1719,6 +1719,23 @@ confidence = (
     ) / 5
 ) * 100
 
+setup_rating = 0
+
+if trend_live:
+    setup_rating += 30
+
+if long_pullback_live:
+    setup_rating += 25
+
+if volatility_live:
+    setup_rating += 20
+
+if rsi_live:
+    setup_rating += 15
+
+if latest["ADX"] >= 30:
+    setup_rating += 10
+
 best_score_live = max(
     long_score_live,
     short_score_live
@@ -2042,7 +2059,11 @@ with c1:
         "Confidence",
         f"{round(confidence,1)} %"
     )
-
+    st.metric(
+        "Setup Rating",
+        f"{setup_rating}%"
+    )
+    
     st.metric(
         "Grade",
         grade
