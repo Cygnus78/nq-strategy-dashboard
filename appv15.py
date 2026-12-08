@@ -1733,8 +1733,16 @@ if volatility_live:
 if rsi_live:
     setup_rating += 15
 
-if latest["ADX"] >= 30:
+adx = latest["ADX"]
+
+if adx >= 50:
     setup_rating += 10
+elif adx >= 40:
+    setup_rating += 8
+elif adx >= 30:
+    setup_rating += 6
+elif adx >= 25:
+    setup_rating += 3
 
 best_score_live = max(
     long_score_live,
@@ -1941,10 +1949,11 @@ if (
 ):
 
     send_push(
-        "NQ Grade A Signal",
+        f"NQ Grade {grade} Signal",
             f"""
 Grade: {grade}
 Score: {best_score_live}/5
+Setup Rating: {setup_rating}%
 Entry: {round(entry_price,2)}
 Stop: {round(stop_price,2)}
 Target: {round(target_price,2)}
@@ -2046,7 +2055,10 @@ if not rsi_live:
 
 if not long_pullback_live:
     missing.append("Pullback")
+adx_live = latest["ADX"] >= 30
 
+if not adx_live:
+    missing.append("ADX")
 c1, c2 = st.columns(2)
 
 with c1:
@@ -2086,7 +2098,9 @@ with c2:
     st.write(
         f"RSI: {'✅' if rsi_live else '❌'}"
     )
-
+    st.write(
+        f"ADX: {'✅' if adx_live else '❌'}"
+    )
     if len(missing) == 0:
         st.success("✅ Setup Complete")
     else:
