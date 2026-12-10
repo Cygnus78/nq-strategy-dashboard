@@ -1787,16 +1787,13 @@ trend_ok_live = (
     or short_trend_live
 )
 
-if (
-    best_score_live >= 5
-    and trend_ok_live
-):
+if setup_rating >= 85:
     grade = "A"
 
-elif best_score_live >= 4:
+elif setup_rating >= 75:
     grade = "B"
 
-elif best_score_live >= 3:
+elif setup_rating >= 65:
     grade = "C"
 
 else:
@@ -1939,6 +1936,7 @@ st.divider()
 
 trade_ready = (
     grade in ["A", "B"]
+    and setup_rating >= 80
     and long_signal
 )
 
@@ -2206,7 +2204,28 @@ with st.expander(
             and rsi_hist
             and session_hist
         ):
+            setup_rating_hist = 0
 
+            if trend_hist:
+                setup_rating_hist += 30
+
+            if long_pullback_hist:
+                setup_rating_hist += 25
+
+            if volatility_hist:
+                setup_rating_hist += 20
+
+            if rsi_hist:
+                setup_rating_hist += 15
+
+            if row["ADX"] >= 50:
+                setup_rating_hist += 10
+            elif row["ADX"] >= 40:
+                setup_rating_hist += 8
+            elif row["ADX"] >= 30:
+                setup_rating_hist += 6
+            elif row["ADX"] >= 25:
+                setup_rating_hist += 3
             if len(history) > 0:
 
                 last_time = pd.to_datetime(
@@ -2232,12 +2251,14 @@ with st.expander(
                 ) * 100
             else:
                 future_return = np.nan
+            
             history.append(
                 {
                     "Time": df.index[i].strftime(
                         "%Y-%m-%d %H:%M"
                     ),
                     "Score": score,
+                    "Setup Rating": setup_rating_hist,
                     "Grade": (
                         "A"
                         if score == 5
