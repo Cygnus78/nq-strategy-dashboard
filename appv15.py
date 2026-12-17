@@ -1709,6 +1709,8 @@ long_signal = (
     and long_pullback_live
     and volatility_live
     and rsi_live
+    and latest["ADX"] >= 35
+    and session_filter(df.index[-1])
 )
 
 short_trend_live = (
@@ -2203,6 +2205,7 @@ with st.expander(
             and volatility_hist
             and rsi_hist
             and session_hist
+            and row["ADX"] >= 35
         ):
             setup_rating_hist = 0
 
@@ -2260,9 +2263,10 @@ with st.expander(
                     "Score": score,
                     "Setup Rating": setup_rating_hist,
                     "Grade": (
-                        "A"
-                        if score == 5
-                        else "B"
+                        "A" if setup_rating_hist >= 85
+                        else "B" if setup_rating_hist >= 75
+                        else "C" if setup_rating_hist >= 65
+                        else "D"
                     ),
                     "RSI": round(
                         row["RSI"],
