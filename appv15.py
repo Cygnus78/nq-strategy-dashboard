@@ -1017,6 +1017,18 @@ def run_backtest(df):
                     ),
                     "ADX": round(row["ADX"], 1),
                     "RSI": round(row["RSI"], 1),
+                    "EMA20 Distance %": round(
+                        (row["Close"] - row["EMA20"])
+                        / row["EMA20"] * 100, 2
+                    ),
+                    "EMA50 Distance %": round(
+                        (row["Close"] - row["EMA50"])
+                        / row["EMA50"] * 100, 2
+                    ),
+                    "EMA20-EMA50 Gap %": round(
+                        (row["EMA20"] - row["EMA50"])
+                        / row["EMA50"] * 100, 2
+                    ),
                     "ATR_Ratio": round(
                         row["ATR14"] / row["ATR50"],
                         2
