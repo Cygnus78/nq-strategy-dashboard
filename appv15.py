@@ -1240,6 +1240,26 @@ if walk_forward:
             (train_equity_series - train_running_max).min()
         )
 
+        # TRAIN Maximum Drawdown %
+
+        train_dd_percent = (
+            (train_running_max - train_equity_series)
+            / train_running_max.replace(0, np.nan)
+            * 100
+        ).max()
+
+        if pd.isna(train_dd_percent):
+            train_dd_percent = 0.0
+
+        st.metric(
+            "Max Drawdown (EUR)",
+            f"{train_dd:.2f} €"
+        )
+
+        st.metric(
+            "Max Drawdown (%)",
+            f"{train_dd_percent:.2f}%"
+        )
         train_recovery = (
             train_net / train_dd
             if train_dd > 0
@@ -1342,6 +1362,26 @@ if walk_forward:
             (test_equity_series - test_running_max).min()
         )
 
+        # TEST Maximum Drawdown %
+
+        test_dd_percent = (
+            (test_running_max - test_equity_series)
+            / test_running_max.replace(0, np.nan)
+            * 100
+        ).max()
+
+        if pd.isna(test_dd_percent):
+            test_dd_percent = 0.0
+
+        st.metric(
+            "Max Drawdown (EUR)",
+            f"{test_dd:.2f} €"
+        )
+
+        st.metric(
+            "Max Drawdown (%)",
+            f"{test_dd_percent:.2f}%"
+        )
         test_recovery = (
             test_net / test_dd
             if test_dd > 0
