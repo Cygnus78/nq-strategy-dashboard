@@ -78,7 +78,7 @@ period = st.sidebar.selectbox(
 # ENTRY FILTERS
 # =====================================================
 
-ADX_MIN = 40
+ADX_MIN = 35
 ADX_MAX = 50
 
 st.sidebar.divider()
