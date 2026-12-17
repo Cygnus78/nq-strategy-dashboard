@@ -490,7 +490,7 @@ def run_backtest(df):
 
     score_hits = 0
 
-    i = 200
+    i = 1
 
     while i < len(df):
 
