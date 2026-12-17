@@ -493,6 +493,34 @@ def session_filter(ts):
 # =====================================================
 # OVERNIGHT FINANCING - LONG
 # =====================================================
+def check_financing_uncertainty(entry_time, exit_time):
+    start = pd.to_datetime(entry_time, utc=True)
+    end = pd.to_datetime(exit_time, utc=True)
+
+    # Az OHLC idobelyeg a gyertya kezdetet jeloli.
+    # A pontos zarasi perc nem ismert.
+    candle_end = end + pd.Timedelta(hours=1)
+
+    dates = pd.date_range(
+        start=end.normalize(),
+        end=candle_end.normalize(),
+        freq="D",
+        tz="UTC"
+    )
+
+    for day in dates:
+        if day.weekday() >= 5:
+            continue
+
+        financing_time = day + pd.Timedelta(
+            hours=financing_hour_utc,
+            minutes=financing_minute_utc
+        )
+
+        if end <= financing_time < candle_end:
+            return True
+
+    return False
 
 def calculate_overnight_cost(
     entry_time,
@@ -949,6 +977,10 @@ def run_backtest(df):
                 financing_days = 0
 
             pnl = gross_pnl - overnight_cost
+            financing_uncertain = check_financing_uncertainty(
+                entry_time,
+                exit_time
+            )
 
             equity += pnl
 
@@ -976,6 +1008,7 @@ def run_backtest(df):
                     "Gross PnL": round(gross_pnl, 2),
                     "Overnight Cost": round(overnight_cost, 2),
                     "Financing Days": financing_days,
+                    "Financing Uncertain": financing_uncertain,
                     "Hours": round(duration, 1),
                     "Score": (
                         long_score
