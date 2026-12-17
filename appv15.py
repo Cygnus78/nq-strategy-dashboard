@@ -810,23 +810,49 @@ def run_backtest(df):
         pd.Series(equity_curve)
     )
 
+# =====================================================
+# WALK FORWARD - CONTINUOUS EQUITY
+# =====================================================
+
+all_trades, all_equity = run_backtest(df)
 
 if walk_forward:
+    split = int(len(df) * 0.7)
+    split_time = df.index[split]
 
-    train_trades, train_equity = run_backtest(
-        train_df
+    # A kotest a zarasi ideje alapjan soroljuk be.
+    train_trades = all_trades[
+        all_trades["Exit Time"] < split_time
+    ].copy()
+
+    test_trades = all_trades[
+        all_trades["Exit Time"] >= split_time
+    ].copy()
+
+    # TRAIN equity
+    train_pnl = train_trades["PnL"].to_numpy()
+
+    train_equity = pd.Series(
+        np.r_[start_equity,
+              start_equity + np.cumsum(train_pnl)]
     )
 
-    test_trades, test_equity = run_backtest(
-        test_df
+    # TEST a TRAIN zarotokejebol indul
+    test_start_equity = float(train_equity.iloc[-1])
+
+    test_pnl = test_trades["PnL"].to_numpy()
+
+    test_equity = pd.Series(
+        np.r_[test_start_equity,
+              test_start_equity + np.cumsum(test_pnl)]
     )
 
     trades_df = test_trades
     equity_curve = test_equity
 
 else:
-
-    trades_df, equity_curve = run_backtest(df)
+    trades_df = all_trades
+    equity_curve = all_equity
     
 running_max = equity_curve.cummax()
 
