@@ -29,10 +29,10 @@ def send_push(title, message):
 
     
 st.set_page_config(
-    page_title="CFD NQ Strategy Dashboard V15 Test 2026.12.07",
+    page_title="CFD NQ Strategy Dashboard V15 Test 2026.12.17",
     layout="wide"
 )
-st.title("CFD NQ Strategy Dashboard V15 Test 2026.12.07")
+st.title("CFD NQ Strategy Dashboard V15 Test 2026.12.17")
 
 SETTINGS_FILE = "settings.json"
 
