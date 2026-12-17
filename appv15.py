@@ -169,6 +169,20 @@ trail_atr_mult = st.sidebar.number_input(
 st.sidebar.divider()
 st.sidebar.subheader("Risk Management")
 
+# LIVE ACCOUNT EQUITY
+
+actual_account_equity = st.sidebar.number_input(
+    "Actual iFOREX Account Equity (EUR)",
+    min_value=0.0,
+    value=0.0,
+    step=100.0,
+    format="%.2f"
+)
+
+broker_values_confirmed = st.sidebar.checkbox(
+    "I verified the CFD point value and margin",
+    value=False
+)
 start_equity = st.sidebar.number_input(
     "Starting Equity (EUR)",
     min_value=100.0,
@@ -2305,8 +2319,21 @@ c3.metric(
 )
 st.header("🛡 Risk Management")
 
-# Simulated equity in EUR
-current_equity = float(equity_curve.iloc[-1])
+# Backtest equity: information only
+backtest_equity = float(equity_curve.iloc[-1])
+
+# LIVE risk uses manually entered account equity
+current_equity = float(actual_account_equity)
+
+st.metric(
+    "Backtest Equity (EUR)",
+    f"{backtest_equity:.2f} €"
+)
+
+st.metric(
+    "Actual Account Equity (EUR)",
+    f"{current_equity:.2f} €"
+)
 
 risk_amount = max(
     0.0,
@@ -2350,7 +2377,22 @@ if required_margin > current_equity:
 
 # Estimated risk of the selected position
 actual_risk = contracts * risk_per_contract
+# LIVE RISK STATUS
 
+risk_ok = (
+    current_equity > 0
+    and broker_values_confirmed
+    and contracts >= min_contracts
+    and actual_risk > 0
+    and actual_risk <= risk_amount
+    and required_margin > 0
+    and required_margin <= current_equity
+)
+
+if risk_ok:
+    st.success("RISK OK - Position size within limits")
+else:
+    st.error("RISK BLOCKED - Check account and risk settings")
 c1, c2, c3 = st.columns(3)
 
 c1.metric(
@@ -2431,6 +2473,7 @@ trade_ready = (
     grade in ["A", "B"]
     and setup_rating >= 80
     and long_signal
+    and risk_ok
 )
 
 
