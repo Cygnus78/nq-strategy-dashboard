@@ -84,6 +84,19 @@ ADX_MAX = 50
 st.sidebar.divider()
 st.sidebar.subheader("Entry Filters")
 
+# EMA20 Distance Filter
+enable_ema20_filter = st.sidebar.checkbox(
+    "Enable EMA20 Distance Filter",
+    value=False
+)
+
+ema20_distance_max = st.sidebar.slider(
+    "EMA20 Distance Max (%)",
+    min_value=0.10,
+    max_value=2.00,
+    value=0.30,
+    step=0.05
+)
 enable_short = st.sidebar.checkbox(
     "Enable Short Trades",
     value=False
@@ -720,6 +733,16 @@ def run_backtest(df):
         adx_bucket_ok = (
             ADX_MIN <= row["ADX"] < ADX_MAX
         )
+
+        ema20_distance = (
+            (row["Close"] - row["EMA20"])
+            / row["EMA20"] * 100
+        )
+
+        ema20_distance_ok = (
+            not enable_ema20_filter
+            or ema20_distance <= ema20_distance_max
+        )
         
         short_rsi_ok = (
             35 <= row["RSI"] <= short_rsi_max
@@ -749,6 +772,7 @@ def run_backtest(df):
             and session_ok
             and rsi_ok
             and adx_bucket_ok
+            and ema20_distance_ok
   #         and breakout_ok
         ):
 
@@ -1957,6 +1981,16 @@ long_pullback_live = (
     pullback_score_live >= pullback_threshold
 )
 
+ema20_distance_live = (
+    (latest["Close"] - latest["EMA20"])
+    / latest["EMA20"] * 100
+)
+
+ema20_distance_live_ok = (
+    not enable_ema20_filter
+    or ema20_distance_live <= ema20_distance_max
+)
+
 long_signal = (
     long_score_live >= signal_threshold
     and trend_live
@@ -1964,6 +1998,7 @@ long_signal = (
     and volatility_live
     and rsi_live
     and ADX_MIN <= latest["ADX"] < ADX_MAX
+    and ema20_distance_live_ok
     and session_filter(df.index[-1])
 )
 
@@ -2371,6 +2406,15 @@ st.write("Pullback:", long_pullback_live)
 st.write("Volatility:", volatility_live)
 st.write("RSI OK:", rsi_live)
 st.write("ADX:", round(latest["ADX"],1))
+st.write(
+    "EMA20 Distance (%):",
+    round(ema20_distance_live, 3)
+)
+
+st.write(
+    "EMA20 Filter OK:",
+    ema20_distance_live_ok
+)
 st.write("ATR Ratio:", round(latest["ATR14"]/latest["ATR50"],2))
 st.write("Trade Ready:", trade_ready)
 
@@ -2499,6 +2543,15 @@ with st.expander(
 
         session_hist = session_filter(df.index[i])
 
+        ema20_distance_hist = (
+            (row["Close"] - row["EMA20"])
+            / row["EMA20"] * 100
+        )
+
+        ema20_distance_hist_ok = (
+            not enable_ema20_filter
+            or ema20_distance_hist <= ema20_distance_max
+        )
         if (
             score >= signal_threshold
             and trend_hist
@@ -2507,6 +2560,7 @@ with st.expander(
             and rsi_hist
             and session_hist
             and ADX_MIN <= row["ADX"] < ADX_MAX
+            and ema20_distance_hist_ok
         ):
             setup_rating_hist = 0
 
