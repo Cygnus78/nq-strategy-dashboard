@@ -498,28 +498,32 @@ def calculate_overnight_cost(
     entry_time,
     exit_time,
     entry_price,
-    contracts
+    contracts,
+    price_df
 ):
     if not overnight_enabled:
         return 0.0, 0
 
-    start = pd.Timestamp(entry_time)
-    end = pd.Timestamp(exit_time)
-
-    if start.tzinfo is None:
-        start = start.tz_localize("UTC")
-    else:
-        start = start.tz_convert("UTC")
-
-    if end.tzinfo is None:
-        end = end.tz_localize("UTC")
-    else:
-        end = end.tz_convert("UTC")
+    start = pd.to_datetime(entry_time, utc=True)
+    end = pd.to_datetime(exit_time, utc=True)
 
     if end <= start:
         return 0.0, 0
 
+    total_cost = 0.0
     total_days = 0
+
+    # Hourly candles, converted to UTC
+    prices = price_df[["Close"]].copy()
+    prices.index = pd.to_datetime(
+        prices.index, utc=True
+    )
+    prices = prices.sort_index()
+
+    # Assume timestamps mark candle opening
+    candle_close_times = (
+        prices.index + pd.Timedelta(hours=1)
+    )
 
     dates = pd.date_range(
         start=start.normalize(),
@@ -537,26 +541,42 @@ def calculate_overnight_cost(
             minutes=financing_minute_utc
         )
 
-        if start < financing_time < end:
-            if day.weekday() == 4:
-                total_days += 3
-            else:
-                total_days += 1
+        # Count only cutoffs definitely before
+        # the recorded exit candle starts
+        if not (start < financing_time < end):
+            continue
 
-    position_value = (
-        float(entry_price)
-        * float(contracts)
-        * point_value_eur
-    )
+        available = prices.loc[
+            candle_close_times <= financing_time,
+            "Close"
+        ]
 
-    overnight_cost = (
-        position_value
-        * overnight_long_rate
-        / 100
-        * total_days
-    )
+        if available.empty:
+            reference_price = float(entry_price)
+        else:
+            reference_price = float(
+                available.iloc[-1]
+            )
 
-    return overnight_cost, total_days
+        multiplier = 3 if day.weekday() == 4 else 1
+
+        position_value = (
+            reference_price
+            * float(contracts)
+            * point_value_eur
+        )
+
+        daily_cost = (
+            position_value
+            * overnight_long_rate
+            / 100
+            * multiplier
+        )
+
+        total_cost += daily_cost
+        total_days += multiplier
+
+    return total_cost, total_days
 
 # =====================================================
 # LOAD DATA
@@ -920,7 +940,8 @@ def run_backtest(df):
                         entry_time,
                         exit_time,
                         entry_price,
-                        contracts
+                        contracts,
+                        df
                     )
                 )
             else:
