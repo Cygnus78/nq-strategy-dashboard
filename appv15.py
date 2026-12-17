@@ -2523,7 +2523,77 @@ if "alignment_result" in st.session_state:
 
 st.divider()
 st.subheader("📊 Measurement History")
+# PRICE ALIGNMENT 1.3
+# CSV RESTORE
 
+uploaded_history = st.file_uploader(
+    "Restore Measurement History CSV",
+    type=["csv"],
+    key="alignment_csv_restore"
+)
+
+if uploaded_history is not None:
+
+    if st.button("Restore Measurements"):
+
+        try:
+            restored_df = pd.read_csv(
+                uploaded_history
+            )
+
+            required_columns = [
+                "Quote Time UTC",
+                "Yahoo Candle UTC",
+                "Yahoo Price",
+                "iFOREX Bid",
+                "iFOREX Ask",
+                "Difference",
+                "Spread"
+            ]
+
+            if not all(
+                col in restored_df.columns
+                for col in required_columns
+            ):
+                st.error(
+                    "Invalid Measurement History CSV."
+                )
+
+            else:
+                restored_rows = (
+                    restored_df.to_dict("records")
+                )
+
+                current_rows = st.session_state.get(
+                    "alignment_history", []
+                )
+
+                combined = pd.DataFrame(
+                    current_rows + restored_rows
+                )
+
+                combined = combined.drop_duplicates(
+                    subset=[
+                        "Quote Time UTC",
+                        "iFOREX Bid",
+                        "iFOREX Ask"
+                    ],
+                    keep="last"
+                )
+
+                st.session_state[
+                    "alignment_history"
+                ] = combined.to_dict("records")
+
+                st.success(
+                    f"{len(combined)} measurements restored."
+                )
+
+        except Exception as e:
+            st.error(
+                f"CSV restore failed: {e}"
+            )
+            
 alignment_history = st.session_state.get(
     "alignment_history", []
 )
