@@ -2425,6 +2425,35 @@ if compare_prices:
                     "%Y-%m-%d %H:%M"
                 )
             }
+            # PRICE ALIGNMENT 1.2
+            # Measurement History
+
+            if "alignment_history" not in st.session_state:
+                st.session_state["alignment_history"] = []
+
+            new_measurement = {
+                "Quote Time UTC": quote_time.strip(),
+                "Yahoo Candle UTC": yahoo_candle_utc.strftime(
+                    "%Y-%m-%d %H:%M"
+                ),
+                "Yahoo Price": round(yahoo_price, 2),
+                "iFOREX Bid": round(iforex_bid, 2),
+                "iFOREX Ask": round(iforex_ask, 2),
+                "Difference": round(price_difference, 2),
+                "Spread": round(actual_spread, 2),
+                "Quote Age (min)": round(quote_age, 2),
+                "Candle Position (min)": round(
+                    candle_position, 2
+                )
+            }
+
+            history = st.session_state["alignment_history"]
+
+            if new_measurement not in history:
+                history.append(new_measurement)
+                st.success("Measurement saved.")
+            else:
+                st.info("This measurement is already saved.")
 
     except ValueError:
         st.error(
@@ -2487,6 +2516,46 @@ if "alignment_result" in st.session_state:
         "Entry, SL or TP adjustment is permitted."
     )
 
+# ==========================================
+# PRICE ALIGNMENT 1.2
+# MEASUREMENT HISTORY
+# ==========================================
+
+st.divider()
+st.subheader("📊 Measurement History")
+
+alignment_history = st.session_state.get(
+    "alignment_history", []
+)
+
+if alignment_history:
+
+    history_df = pd.DataFrame(alignment_history)
+
+    st.metric(
+        "Measurements Collected",
+        len(history_df)
+    )
+
+    st.dataframe(
+        history_df.iloc[::-1],
+        use_container_width=True,
+        hide_index=True
+    )
+
+    csv_history = history_df.to_csv(
+        index=False
+    ).encode("utf-8-sig")
+
+    st.download_button(
+        label="📥 Download Measurement History CSV",
+        data=csv_history,
+        file_name="price_alignment_history.csv",
+        mime="text/csv"
+    )
+
+else:
+    st.info("No measurements saved yet.")
 
 st.header("🛡 Risk Management")
 
