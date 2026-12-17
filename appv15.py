@@ -1115,6 +1115,9 @@ else:
     trades_df = all_trades
     equity_curve = all_equity
     
+# RISK MANAGEMENT 1.0
+# Maximum Drawdown EUR and %
+
 running_max = equity_curve.cummax()
 
 drawdown_series = (
@@ -1124,6 +1127,18 @@ drawdown_series = (
 max_drawdown = abs(
     drawdown_series.min()
 )
+
+drawdown_percent_series = (
+    drawdown_series
+    / running_max.replace(0, np.nan)
+) * 100
+
+max_drawdown_percent = abs(
+    drawdown_percent_series.min()
+)
+
+if pd.isna(max_drawdown_percent):
+    max_drawdown_percent = 0.0
 
 if walk_forward:
 
@@ -1838,8 +1853,13 @@ with c3:
     )
 
     st.metric(
-        "Max DD",
-        round(max_drawdown, 2)
+        "Max Drawdown (EUR)",
+        f"{max_drawdown:.2f} €"
+    )
+
+    st.metric(
+        "Max Drawdown (%)",
+        f"{max_drawdown_percent:.2f}%"
     )
 
     st.metric(
