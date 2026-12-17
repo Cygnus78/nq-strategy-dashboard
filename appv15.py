@@ -208,6 +208,22 @@ with st.sidebar.expander(
     contract_step = 0.01
     margin_rate = 0.05
 
+    # iFOREX Overnight Financing
+    overnight_enabled = st.checkbox(
+        "Enable Overnight Financing",
+        value=True
+    )
+
+    overnight_long_rate = st.number_input(
+        "LONG Overnight Financing (%)",
+        value=0.02304,
+        step=0.001,
+        format="%.5f"
+    )
+
+    financing_hour_utc = 22
+    financing_minute_utc = 10
+    
     session_start = st.slider(
         "Session Start",
         0,
