@@ -78,6 +78,9 @@ period = st.sidebar.selectbox(
 # ENTRY FILTERS
 # =====================================================
 
+ADX_MIN = 40
+ADX_MAX = 50
+
 st.sidebar.divider()
 st.sidebar.subheader("Entry Filters")
 
@@ -446,7 +449,7 @@ def signal_score(row, side="LONG"):
         if row["EMA50"] < row["EMA200"]:
                 score += 1
 
-    if row["ADX"] >= 35:
+    if ADX_MIN <= row["ADX"] < ADX_MAX:
         score += 1
 
     if row["ATR14"] > row["ATR50"]:
@@ -584,7 +587,7 @@ def run_backtest(df):
         )
 
         adx_bucket_ok = (
-            40 <= row["ADX"] < 50
+            ADX_MIN <= row["ADX"] < ADX_MAX
         )
         
         short_rsi_ok = (
@@ -1793,7 +1796,7 @@ long_signal = (
     and long_pullback_live
     and volatility_live
     and rsi_live
-    and latest["ADX"] >= 35
+    and ADX_MIN <= latest["ADX"] < ADX_MAX
     and session_filter(df.index[-1])
 )
 
@@ -2219,7 +2222,7 @@ if not rsi_live:
 
 if not long_pullback_live:
     missing.append("Pullback")
-adx_live = latest["ADX"] >= 35
+adx_live = ADX_MIN <= latest["ADX"] < ADX_MAX
 
 if not adx_live:
     missing.append("ADX")
@@ -2336,7 +2339,7 @@ with st.expander(
             and volatility_hist
             and rsi_hist
             and session_hist
-            and row["ADX"] >= 35
+            and ADX_MIN <= row["ADX"] < ADX_MAX
         ):
             setup_rating_hist = 0
 
