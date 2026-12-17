@@ -44,7 +44,10 @@ defaults = {
     "pullback_threshold": 3,
     "tp_atr_mult": 5.0,
     "trail_atr_mult": 2.5,
-    "period": "180d"
+    "period": "730d",
+    "enable_ema20_filter": False,
+    "ema20_distance_max": 0.25,
+    "walk_forward": False
 }
 if os.path.exists(SETTINGS_FILE):
     with open(SETTINGS_FILE, "r") as f:
@@ -87,14 +90,14 @@ st.sidebar.subheader("Entry Filters")
 # EMA20 Distance Filter
 enable_ema20_filter = st.sidebar.checkbox(
     "Enable EMA20 Distance Filter",
-    value=False
+    value=defaults["enable_ema20_filter"]
 )
 
 ema20_distance_max = st.sidebar.slider(
     "EMA20 Distance Max (%)",
     min_value=0.10,
     max_value=2.00,
-    value=0.30,
+    value=float(defaults["ema20_distance_max"]),
     step=0.05
 )
 enable_short = st.sidebar.checkbox(
@@ -267,7 +270,7 @@ with st.sidebar.expander(
 
     walk_forward = st.checkbox(
         "Enable Walk Forward",
-        value=False
+        value=defaults["walk_forward"]
     )
 
 st.sidebar.divider()
@@ -285,7 +288,10 @@ if st.sidebar.button("💾 Save Settings"):
         "pullback_threshold": pullback_threshold,
         "tp_atr_mult": tp_atr_mult,
         "trail_atr_mult": trail_atr_mult,
-        "period": period
+        "period": period,
+        "enable_ema20_filter": enable_ema20_filter,
+        "ema20_distance_max": ema20_distance_max,
+        "walk_forward": walk_forward
     }
 
     with open(SETTINGS_FILE, "w") as f:
