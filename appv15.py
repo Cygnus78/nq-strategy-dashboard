@@ -154,9 +154,10 @@ st.sidebar.divider()
 st.sidebar.subheader("Risk Management")
 
 start_equity = st.sidebar.number_input(
-    "Starting Equity",
+    "Starting Equity (EUR)",
+    min_value=100.0,
     value=10000.0,
-    step=1000.0
+    step=500.0
 )
 
 risk_percent = st.sidebar.slider(
@@ -185,10 +186,24 @@ with st.sidebar.expander(
 ):
 
     spread = st.number_input(
-        "Spread",
-        value=1.0,
-        step=0.5
+        "iFOREX Spread (points)",
+        min_value=0.0,
+        value=2.564,
+        step=0.1,
+        format="%.3f"
     )
+
+    point_value_eur = st.number_input(
+        "EUR per point per 1 CFD",
+        min_value=0.0001,
+        value=0.95,
+        step=0.01,
+        format="%.4f"
+    )
+
+    min_contracts = 0.05
+    contract_step = 0.01
+    margin_rate = 0.05
 
     session_start = st.slider(
         "Session Start",
@@ -621,15 +636,22 @@ def run_backtest(df):
                 equity * risk_percent / 100
             )
 
-            risk_per_contract = abs(
-                entry_price - stop_loss
-            )
+            risk_per_contract = (
+                abs(entry_price - stop_loss) + spread
+            ) * point_value_eur
 
             contracts = (
                 risk_amount / risk_per_contract
                 if risk_per_contract > 0
-                else 0
+                else 0.0
             )
+
+            contracts = (
+                np.floor(contracts / contract_step)
+                * contract_step
+            )
+
+            contracts = round(contracts, 2)
 
             
         # SHORT ENTRY
@@ -667,17 +689,39 @@ def run_backtest(df):
                 equity * risk_percent / 100
             )
 
-            risk_per_contract = abs(
-                entry_price - stop_loss
-            )
+            risk_per_contract = (
+                abs(entry_price - stop_loss) + spread
+            ) * point_value_eur
 
             contracts = (
                 risk_amount / risk_per_contract
                 if risk_per_contract > 0
-                else 0
+                else 0.0
             )
+
+            contracts = (
+                np.floor(contracts / contract_step)
+                * contract_step
+            )
+
+            contracts = round(contracts, 2)
             
         else:
+            i += 1
+            continue
+
+        if contracts < min_contracts:
+            i += 1
+            continue
+
+        required_margin = (
+            entry_price
+            * contracts
+            * point_value_eur
+            * margin_rate
+        )
+
+        if required_margin > equity:
             i += 1
             continue
 
@@ -773,25 +817,16 @@ def run_backtest(df):
 
 
         if exit_price is not None:
-
             if side == "LONG":
-                pnl = (
-                    (
-                        exit_price
-                        - entry_price
-                        - spread
-                    )
-                    * contracts
-                )
+                price_change = exit_price - entry_price
             else:
-                pnl = (
-                    (
-                        entry_price
-                        - exit_price
-                        - spread
-                    )
-                    * contracts
-                )
+                price_change = entry_price - exit_price
+
+            pnl = (
+                (price_change - spread)
+                * contracts
+                * point_value_eur
+            )
 
             equity += pnl
 
@@ -2548,7 +2583,7 @@ fig.add_trace(
 fig.update_layout(
     height=500,
     xaxis_title="Trade Number",
-    yaxis_title="Equity ($)"
+    yaxis_title="Equity (EUR)"
 )
 
 st.plotly_chart(
