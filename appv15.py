@@ -1945,44 +1945,91 @@ c3.metric(
 )
 st.header("🛡 Risk Management")
 
-current_equity = float(
-    equity_curve.iloc[-1]
+# Simulated equity in EUR
+current_equity = float(equity_curve.iloc[-1])
+
+risk_amount = max(
+    0.0,
+    current_equity * risk_percent / 100
 )
 
-risk_amount = (
-    current_equity
-    * risk_percent
-    / 100
+# Risk per 1 CFD, including estimated spread
+stop_distance = abs(
+    float(entry_price) - float(stop_price)
 )
 
-risk_per_contract = abs(
-    entry_price
-    - stop_price
+risk_per_contract = (
+    stop_distance + spread
+) * point_value_eur
+
+if risk_per_contract > 0 and current_equity > 0:
+    raw_contracts = risk_amount / risk_per_contract
+    contracts = round(
+        np.floor(raw_contracts / contract_step + 1e-9)
+        * contract_step,
+        2
+    )
+else:
+    contracts = 0.0
+
+# Minimum deal size
+if contracts < min_contracts:
+    contracts = 0.0
+
+# Estimated margin requirement
+required_margin = (
+    float(entry_price)
+    * contracts
+    * point_value_eur
+    * margin_rate
 )
 
-contracts = (
-    risk_amount
-    / risk_per_contract
-    if risk_per_contract > 0
-    else 0
-)
+if required_margin > current_equity:
+    contracts = 0.0
+    required_margin = 0.0
+
+# Estimated risk of the selected position
+actual_risk = contracts * risk_per_contract
 
 c1, c2, c3 = st.columns(3)
 
 c1.metric(
-    "Risk Amount",
+    "Risk Amount (EUR)",
     round(risk_amount, 2)
 )
 
 c2.metric(
-    "Risk / Contract",
+    "Risk / 1 CFD (EUR)",
     round(risk_per_contract, 2)
 )
 
 c3.metric(
-    "Suggested Contracts",
+    "Suggested CFD Size",
     round(contracts, 2)
 )
+
+c4, c5 = st.columns(2)
+
+c4.metric(
+    "Estimated Margin (EUR)",
+    round(required_margin, 2)
+)
+
+c5.metric(
+    "Estimated SL Risk (EUR)",
+    round(actual_risk, 2)
+)
+
+if contracts == 0:
+    st.warning(
+        "No valid position size under the current "
+        "risk and margin limits."
+    )
+else:
+    st.info(
+        "Position size is an estimate for simulation only."
+    )
+
 st.header("✅ Trade Quality")
 
 reward = abs(
