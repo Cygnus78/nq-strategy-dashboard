@@ -2317,6 +2317,101 @@ c3.metric(
     "ATR14",
     round(latest["ATR14"], 2)
 )
+
+# ==========================================
+# PRICE ALIGNMENT 1.0
+# YAHOO NQ=F vs iFOREX US TECH 100
+# ==========================================
+
+st.divider()
+st.header("🔄 Price Alignment 1.0")
+
+st.subheader("Yahoo vs iFOREX Price Comparison")
+
+yahoo_price = float(latest["Close"])
+
+st.metric(
+    "Yahoo NQ=F Price",
+    f"{yahoo_price:.2f}"
+)
+
+st.write(
+    "Yahoo Last Candle:",
+    str(df.index[-1])
+)
+
+with st.form("price_alignment_form"):
+
+    iforex_bid = st.number_input(
+        "iFOREX SELL Price (Bid)",
+        min_value=0.0,
+        value=0.0,
+        step=0.1,
+        format="%.2f"
+    )
+
+    iforex_ask = st.number_input(
+        "iFOREX BUY Price (Ask)",
+        min_value=0.0,
+        value=0.0,
+        step=0.1,
+        format="%.2f"
+    )
+
+    quote_time = st.text_input(
+        "iFOREX Quote Time (GMT)",
+        value="",
+        placeholder="2026-12-17 21:23"
+    )
+
+    compare_prices = st.form_submit_button(
+        "Compare Prices"
+    )
+
+if compare_prices:
+
+    if (
+        iforex_bid <= 0
+        or iforex_ask <= 0
+        or iforex_ask < iforex_bid
+        or not quote_time.strip()
+    ):
+        st.error(
+            "Enter valid Bid, Ask and GMT quote time."
+        )
+
+    else:
+
+        price_difference = (
+            iforex_bid - yahoo_price
+        )
+
+        actual_spread = (
+            iforex_ask - iforex_bid
+        )
+
+        st.metric(
+            "Price Difference (Bid - Yahoo)",
+            f"{price_difference:+.2f} points"
+        )
+
+        st.metric(
+            "iFOREX Actual Spread",
+            f"{actual_spread:.2f} points"
+        )
+
+        st.write(
+            "iFOREX Quote Time (GMT):",
+            quote_time
+        )
+
+        st.warning(
+            "Indicative comparison only. "
+            "Yahoo candle and iFOREX quote may "
+            "represent different times and instruments. "
+            "Do not use this difference to place trades."
+        )
+
 st.header("🛡 Risk Management")
 
 # Backtest equity: information only
