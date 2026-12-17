@@ -688,36 +688,16 @@ def run_backtest(df):
         exit_time = None
 
         for j in range(i + 1, len(df)):
-
             next_row = df.iloc[j]
-
-            atr2 = float(
-                next_row["ATR14"]
-            )
+            atr2 = float(next_row["ATR14"])
 
             if side == "LONG":
-
-                trailing_stop = max(
-                trailing_stop,
-                float(next_row["Close"])
-                - atr2 * trail_atr_mult
-            )
-
-            else:
-
-                trailing_stop = min(
-                trailing_stop,
-                float(next_row["Close"])
-                + atr2 * trail_atr_mult
-            )
-
-            if side == "LONG":
-
                 if float(next_row["Low"]) <= stop_loss:
                     exit_price = stop_loss
                     exit_reason = "SL"
                     exit_time = df.index[j]
                     break
+
                 if float(next_row["Low"]) <= trailing_stop:
                     exit_price = trailing_stop
                     exit_reason = "TRAIL"
@@ -730,13 +710,18 @@ def run_backtest(df):
                     exit_time = df.index[j]
                     break
 
-            else:
+                trailing_stop = max(
+                    trailing_stop,
+                    float(next_row["Close"]) - atr2 * trail_atr_mult
+                )
 
+            else:
                 if float(next_row["High"]) >= stop_loss:
                     exit_price = stop_loss
                     exit_reason = "SL"
                     exit_time = df.index[j]
                     break
+
                 if float(next_row["High"]) >= trailing_stop:
                     exit_price = trailing_stop
                     exit_reason = "TRAIL"
@@ -748,6 +733,12 @@ def run_backtest(df):
                     exit_reason = "TP"
                     exit_time = df.index[j]
                     break
+
+                trailing_stop = min(
+                    trailing_stop,
+                    float(next_row["Close"]) + atr2 * trail_atr_mult
+                )        
+
 
         if exit_price is not None:
 
