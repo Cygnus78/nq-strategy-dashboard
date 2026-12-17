@@ -1441,6 +1441,101 @@ if walk_forward:
             fig_wf,
             use_container_width=True
         )
+
+# ==========================================
+# RISK MANAGEMENT 1.0
+# SL / TRAIL / TP EXIT ANALYSIS
+# ==========================================
+
+st.divider()
+st.header("🛡 Exit Risk Analysis")
+
+def exit_risk_analysis(trades, period_name):
+
+    st.subheader(period_name)
+
+    if trades.empty:
+        st.info("No trades available.")
+        return
+
+    results = []
+
+    for reason in ["SL", "TRAIL", "TP"]:
+
+        group = trades[
+            trades["Reason"] == reason
+        ]
+
+        count = len(group)
+
+        winners = group[group["PnL"] > 0]
+        losers = group[group["PnL"] < 0]
+
+        net_profit = group["PnL"].sum()
+
+        win_rate = (
+            len(winners) / count * 100
+            if count > 0 else 0
+        )
+
+        avg_pnl = (
+            group["PnL"].mean()
+            if count > 0 else 0
+        )
+
+        worst_trade = (
+            group["PnL"].min()
+            if count > 0 else 0
+        )
+
+        results.append({
+            "Exit Reason": reason,
+            "Trades": count,
+            "Winners": len(winners),
+            "Losers": len(losers),
+            "Win Rate %": round(win_rate, 2),
+            "Net PnL EUR": round(net_profit, 2),
+            "Avg PnL EUR": round(avg_pnl, 2),
+            "Worst Trade EUR": round(worst_trade, 2)
+        })
+
+    result_df = pd.DataFrame(results)
+
+    st.dataframe(
+        result_df,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.metric(
+        "Total Net PnL",
+        f"{trades['PnL'].sum():.2f} €"
+    )
+
+if walk_forward:
+
+    col_train, col_test = st.columns(2)
+
+    with col_train:
+        exit_risk_analysis(
+            train_trades,
+            "TRAIN Exit Analysis"
+        )
+
+    with col_test:
+        exit_risk_analysis(
+            test_trades,
+            "TEST Exit Analysis"
+        )
+
+else:
+
+    exit_risk_analysis(
+        all_trades,
+        "Full Backtest Exit Analysis"
+    )
+
+
 # ==========================
 # KPI CALCULATIONS
 # ==========================
