@@ -682,62 +682,94 @@ def run_backtest(df):
             continue
 
 
-        entry_time = current_time
+        entry_time = df.index[i + 1]
         exit_price = None
         exit_reason = None
         exit_time = None
 
         for j in range(i + 1, len(df)):
-            next_row = df.iloc[j]
-            atr2 = float(next_row["ATR14"])
+                    next_row = df.iloc[j]
 
-            if side == "LONG":
-                if float(next_row["Low"]) <= stop_loss:
-                    exit_price = stop_loss
-                    exit_reason = "SL"
-                    exit_time = df.index[j]
-                    break
+                    bar_open = float(next_row["Open"])
+                    bar_high = float(next_row["High"])
+                    bar_low = float(next_row["Low"])
+                    bar_close = float(next_row["Close"])
+                    atr2 = float(next_row["ATR14"])
 
-                if float(next_row["Low"]) <= trailing_stop:
-                    exit_price = trailing_stop
-                    exit_reason = "TRAIL"
-                    exit_time = df.index[j]
-                    break
+                    # A belepes a j = i+1 gyertya nyitoaran tortenik.
+                    # Az aktiv stop szinteket a gyertya elejen rogzitjuk.
 
-                if float(next_row["High"]) >= take_profit:
-                    exit_price = take_profit
-                    exit_reason = "TP"
-                    exit_time = df.index[j]
-                    break
+                    if side == "LONG":
 
-                trailing_stop = max(
-                    trailing_stop,
-                    float(next_row["Close"]) - atr2 * trail_atr_mult
-                )
+                        active_stop = max(stop_loss, trailing_stop)
+                        stop_reason = (
+                            "TRAIL" if trailing_stop > stop_loss else "SL"
+                        )
 
-            else:
-                if float(next_row["High"]) >= stop_loss:
-                    exit_price = stop_loss
-                    exit_reason = "SL"
-                    exit_time = df.index[j]
-                    break
+                        # Nyitasi arugras a stop ala
+                        if bar_open <= active_stop:
+                            exit_price = bar_open
+                            exit_reason = stop_reason
 
-                if float(next_row["High"]) >= trailing_stop:
-                    exit_price = trailing_stop
-                    exit_reason = "TRAIL"
-                    exit_time = df.index[j]
-                    break
+                        # Nyitas a celar felett
+                        elif bar_open >= take_profit:
+                            exit_price = take_profit
+                            exit_reason = "TP"
 
-                if float(next_row["Low"]) <= take_profit:
-                    exit_price = take_profit
-                    exit_reason = "TP"
-                    exit_time = df.index[j]
-                    break
+                        # Gyertyan beluli stop erintes
+                        elif bar_low <= active_stop:
+                            exit_price = active_stop
+                            exit_reason = stop_reason
 
-                trailing_stop = min(
-                    trailing_stop,
-                    float(next_row["Close"]) + atr2 * trail_atr_mult
-                )        
+                        # Gyertyan beluli celar erintes
+                        elif bar_high >= take_profit:
+                            exit_price = take_profit
+                            exit_reason = "TP"
+
+                        else:
+                            # Trail frissites csak a gyertya zarasa utan
+                            trailing_stop = max(
+                                trailing_stop,
+                                bar_close - atr2 * trail_atr_mult
+                            )
+
+                    else:
+
+                        active_stop = min(stop_loss, trailing_stop)
+                        stop_reason = (
+                            "TRAIL" if trailing_stop < stop_loss else "SL"
+                        )
+
+                        # Nyitasi arugras a stop fole
+                        if bar_open >= active_stop:
+                            exit_price = bar_open
+                            exit_reason = stop_reason
+
+                        # Nyitas a celar alatt
+                        elif bar_open <= take_profit:
+                            exit_price = take_profit
+                            exit_reason = "TP"
+
+                        # Gyertyan beluli stop erintes
+                        elif bar_high >= active_stop:
+                            exit_price = active_stop
+                            exit_reason = stop_reason
+
+                        # Gyertyan beluli celar erintes
+                        elif bar_low <= take_profit:
+                            exit_price = take_profit
+                            exit_reason = "TP"
+
+                        else:
+                            # Trail frissites csak a gyertya zarasa utan
+                            trailing_stop = min(
+                                trailing_stop,
+                                bar_close + atr2 * trail_atr_mult
+                            )
+
+                    if exit_price is not None:
+                        exit_time = df.index[j]
+                        break           
 
 
         if exit_price is not None:
