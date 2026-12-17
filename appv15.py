@@ -490,6 +490,73 @@ def session_filter(ts):
         hour >= session_start
         or hour <= session_end
     )
+# =====================================================
+# OVERNIGHT FINANCING - LONG
+# =====================================================
+
+def calculate_overnight_cost(
+    entry_time,
+    exit_time,
+    entry_price,
+    contracts
+):
+    if not overnight_enabled:
+        return 0.0, 0
+
+    start = pd.Timestamp(entry_time)
+    end = pd.Timestamp(exit_time)
+
+    if start.tzinfo is None:
+        start = start.tz_localize("UTC")
+    else:
+        start = start.tz_convert("UTC")
+
+    if end.tzinfo is None:
+        end = end.tz_localize("UTC")
+    else:
+        end = end.tz_convert("UTC")
+
+    if end <= start:
+        return 0.0, 0
+
+    total_days = 0
+
+    dates = pd.date_range(
+        start=start.normalize(),
+        end=end.normalize(),
+        freq="D",
+        tz="UTC"
+    )
+
+    for day in dates:
+        if day.weekday() >= 5:
+            continue
+
+        financing_time = day + pd.Timedelta(
+            hours=financing_hour_utc,
+            minutes=financing_minute_utc
+        )
+
+        if start < financing_time < end:
+            if day.weekday() == 4:
+                total_days += 3
+            else:
+                total_days += 1
+
+    position_value = (
+        float(entry_price)
+        * float(contracts)
+        * point_value_eur
+    )
+
+    overnight_cost = (
+        position_value
+        * overnight_long_rate
+        / 100
+        * total_days
+    )
+
+    return overnight_cost, total_days
 
 # =====================================================
 # LOAD DATA
@@ -841,11 +908,26 @@ def run_backtest(df):
             else:
                 price_change = entry_price - exit_price
 
-            pnl = (
+            gross_pnl = (
                 (price_change - spread)
                 * contracts
                 * point_value_eur
             )
+
+            if side == "LONG":
+                overnight_cost, financing_days = (
+                    calculate_overnight_cost(
+                        entry_time,
+                        exit_time,
+                        entry_price,
+                        contracts
+                    )
+                )
+            else:
+                overnight_cost = 0.0
+                financing_days = 0
+
+            pnl = gross_pnl - overnight_cost
 
             equity += pnl
 
@@ -870,6 +952,9 @@ def run_backtest(df):
                     "Entry": round(entry_price, 2),
                     "Exit": round(exit_price, 2),
                     "PnL": round(pnl, 2),
+                    "Gross PnL": round(gross_pnl, 2),
+                    "Overnight Cost": round(overnight_cost, 2),
+                    "Financing Days": financing_days,
                     "Hours": round(duration, 1),
                     "Score": (
                         long_score
