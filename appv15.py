@@ -2319,16 +2319,22 @@ c3.metric(
 )
 
 # ==========================================
-# PRICE ALIGNMENT 1.0
-# YAHOO NQ=F vs iFOREX US TECH 100
+# PRICE ALIGNMENT 1.1
+# TIME VALIDATION
 # ==========================================
 
 st.divider()
-st.header("🔄 Price Alignment 1.0")
-
-st.subheader("Yahoo vs iFOREX Price Comparison")
+st.header("🔄 Price Alignment 1.1")
 
 yahoo_price = float(latest["Close"])
+
+yahoo_candle = pd.Timestamp(df.index[-1])
+
+if yahoo_candle.tzinfo is None:
+    st.error("Yahoo candle timezone is missing.")
+    st.stop()
+
+yahoo_candle_utc = yahoo_candle.tz_convert("UTC")
 
 st.metric(
     "Yahoo NQ=F Price",
@@ -2336,8 +2342,8 @@ st.metric(
 )
 
 st.write(
-    "Yahoo Last Candle:",
-    str(df.index[-1])
+    "Yahoo Candle Start (UTC):",
+    yahoo_candle_utc.strftime("%Y-%m-%d %H:%M")
 )
 
 with st.form("price_alignment_form"):
@@ -2346,22 +2352,21 @@ with st.form("price_alignment_form"):
         "iFOREX SELL Price (Bid)",
         min_value=0.0,
         value=0.0,
-        step=0.1,
-        format="%.2f"
+        format="%.2f",
+        step=0.1
     )
 
     iforex_ask = st.number_input(
         "iFOREX BUY Price (Ask)",
         min_value=0.0,
         value=0.0,
-        step=0.1,
-        format="%.2f"
+        format="%.2f",
+        step=0.1
     )
 
     quote_time = st.text_input(
         "iFOREX Quote Time (GMT)",
-        value="",
-        placeholder="2026-12-17 21:23"
+        placeholder="2026-12-17 21:32"
     )
 
     compare_prices = st.form_submit_button(
@@ -2370,47 +2375,118 @@ with st.form("price_alignment_form"):
 
 if compare_prices:
 
-    if (
-        iforex_bid <= 0
-        or iforex_ask <= 0
-        or iforex_ask < iforex_bid
-        or not quote_time.strip()
-    ):
+    try:
+        parsed_time = datetime.strptime(
+            quote_time.strip(),
+            "%Y-%m-%d %H:%M"
+        )
+
+        iforex_time = pd.Timestamp(
+            parsed_time,
+            tz="UTC"
+        )
+
+        if (
+            iforex_bid <= 0
+            or iforex_ask <= iforex_bid
+        ):
+            st.error("Invalid Bid or Ask price.")
+
+        else:
+            # Freeze the values used in this comparison
+            now_utc = pd.Timestamp.now(tz="UTC")
+
+            quote_age = (
+                now_utc - iforex_time
+            ).total_seconds() / 60
+
+            candle_position = (
+                iforex_time - yahoo_candle_utc
+            ).total_seconds() / 60
+
+            price_difference = (
+                iforex_bid - yahoo_price
+            )
+
+            actual_spread = (
+                iforex_ask - iforex_bid
+            )
+
+            st.session_state["alignment_result"] = {
+                "yahoo": yahoo_price,
+                "bid": iforex_bid,
+                "ask": iforex_ask,
+                "difference": price_difference,
+                "spread": actual_spread,
+                "quote_age": quote_age,
+                "candle_position": candle_position,
+                "quote_time": quote_time.strip(),
+                "candle_time": yahoo_candle_utc.strftime(
+                    "%Y-%m-%d %H:%M"
+                )
+            }
+
+    except ValueError:
         st.error(
-            "Enter valid Bid, Ask and GMT quote time."
+            "Use GMT time format: YYYY-MM-DD HH:MM"
+        )
+
+if "alignment_result" in st.session_state:
+
+    result = st.session_state["alignment_result"]
+
+    st.metric(
+        "Price Difference (Bid - Yahoo)",
+        f"{result['difference']:+.2f} points"
+    )
+
+    st.metric(
+        "iFOREX Actual Spread",
+        f"{result['spread']:.2f} points"
+    )
+
+    st.metric(
+        "Quote Age at Comparison",
+        f"{result['quote_age']:.1f} min"
+    )
+
+    st.metric(
+        "Minutes from Yahoo Candle Start",
+        f"{result['candle_position']:.1f}"
+    )
+
+    within_candle = (
+        0 <= result["candle_position"] < 60
+    )
+
+    fresh_quote = (
+        0 <= result["quote_age"] <= 5
+    )
+
+    if not within_candle:
+        st.error(
+            "TIME MISMATCH: iFOREX quote is outside "
+            "the selected Yahoo candle."
+        )
+
+    elif not fresh_quote:
+        st.warning(
+            "STALE QUOTE: iFOREX quote was not fresh "
+            "when the comparison was submitted."
         )
 
     else:
-
-        price_difference = (
-            iforex_bid - yahoo_price
+        st.success(
+            "TIME CHECK OK: Quote is recent and falls "
+            "within the selected Yahoo candle."
         )
 
-        actual_spread = (
-            iforex_ask - iforex_bid
-        )
+    st.info(
+        "Diagnostic comparison only. Yahoo Close is "
+        "not a synchronized live quote. No automatic "
+        "Entry, SL or TP adjustment is permitted."
+    )
 
-        st.metric(
-            "Price Difference (Bid - Yahoo)",
-            f"{price_difference:+.2f} points"
-        )
-
-        st.metric(
-            "iFOREX Actual Spread",
-            f"{actual_spread:.2f} points"
-        )
-
-        st.write(
-            "iFOREX Quote Time (GMT):",
-            quote_time
-        )
-
-        st.warning(
-            "Indicative comparison only. "
-            "Yahoo candle and iFOREX quote may "
-            "represent different times and instruments. "
-            "Do not use this difference to place trades."
-        )
 
 st.header("🛡 Risk Management")
 
